@@ -1,0 +1,619 @@
+import AppKit
+import Combine
+import ImageIO
+import UniformTypeIdentifiers
+
+@MainActor
+final class Assistant: ObservableObject {
+    @Published var messages: [Message] = []
+    @Published var draft = "" {
+        didSet { if draft.isEmpty { petVoiceDraft = false } }
+    }
+    @Published var route: Route = .auto
+    @Published var busy = false
+    @Published var listening = false
+    @Published var transcribing = false
+    @Published private(set) var wakeEnabled = UserDefaults.standard.bool(forKey: "wakeEnabled")
+    @Published private(set) var wakeStatus = ""
+    @Published var mailDraft: MailDraft?
+    @Published var timerFinished = false
+    @Published var showWakeIdlePrompt = false
+    @Published private(set) var petVoiceWorkStarted: Date?
+    var onWake: (() -> Void)?
+    var onWakeRequest: (() -> Void)?
+    @Published var autoRead = false {
+        didSet { UserDefaults.standard.set(autoRead, forKey: "autoRead") }
+    }
+    @Published var readVoiceReplies = UserDefaults.standard.object(forKey: "readVoiceReplies") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(readVoiceReplies, forKey: "readVoiceReplies") }
+    }
+    @Published private(set) var voicePreviewError: String?
+    @Published var error: String?
+    @Published private(set) var webRetryPrompt: String?
+    @Published var activity = "Ready"
+    @Published var attachment: URL?
+    @Published var showSettings = false
+    @Published var petVisible = UserDefaults.standard.object(forKey: "petVisible") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(petVisible, forKey: "petVisible") }
+    }
+    @Published var petStyle = PetStyle.ember {
+        didSet { UserDefaults.standard.set(petStyle.rawValue, forKey: "petStyle") }
+    }
+    @Published var memory = "" {
+        didSet { UserDefaults.standard.set(memory, forKey: "localMemory") }
+    }
+    @Published var cloudConsent = false
+    @Published var visionConsent = false
+    @Published var temperature = 0.35 {
+        didSet { UserDefaults.standard.set(temperature, forKey: "temperature") }
+    }
+    @Published var primary = ModelConfig.current.primary {
+        didSet { UserDefaults.standard.set(primary, forKey: "primary") }
+    }
+    @Published var speechLocale = "en-US" {
+        didSet { UserDefaults.standard.set(speechLocale, forKey: "speechLocale") }
+    }
+
+    /// Both engines use NOVA's Mac tools. Claude is an explicit opt-in.
+    @Published var usesClaude = false {
+        didSet { UserDefaults.standard.set(usesClaude, forKey: "usesClaudeAgent") }
+    }
+    @Published var agentModel = AgentModel.sonnet {
+        didSet { UserDefaults.standard.set(agentModel.rawValue, forKey: "agentModel") }
+    }
+    private var agentSession: String? {
+        get { UserDefaults.standard.string(forKey: "agentSession") }
+        set { UserDefaults.standard.set(newValue, forKey: "agentSession") }
+    }
+    private let agent = AgentBrain()
+    /// True when the current request was spoken (wake word or dictation). The reply is then spoken back.
+    private var voiceRequest = false
+    private var petVoiceDraft = false
+    private let voice = Voice()
+    private let wake = WakeListener()
+    private let runtime = LocalRuntime()
+    lazy var models = ModelManager(runtime: runtime)
+    private var generation: Task<Void, Never>?
+    private var dictation: Task<Void, Never>?
+    private let folder = URL.applicationSupportDirectory.appending(path: "NOVA", directoryHint: .isDirectory)
+    private var history: URL { folder.appending(path: "history.json") }
+    private let systemPrompt = """
+        You are NOVA, a concise local personal assistant. Reply in English by default.
+        Reply in Tamil when requested or when the user writes primarily in Tamil.
+        You can explain and plan. Never claim you performed external actions.
+        """
+
+    init() {
+        let defaults = UserDefaults.standard
+        autoRead = defaults.bool(forKey: "autoRead")
+        petStyle = PetStyle(rawValue: defaults.string(forKey: "petStyle") ?? "") ?? .ember
+        memory = String((defaults.string(forKey: "localMemory") ?? "").prefix(500))
+        if let value = defaults.object(forKey: "temperature") as? Double { temperature = value }
+        if let value = defaults.string(forKey: "primary"),
+           (ModelConfig.current.localChoices.contains(value) || value == AppleModel.id) { primary = value }
+        if let value = defaults.string(forKey: "speechLocale") { speechLocale = value }
+        usesClaude = defaults.bool(forKey: "usesClaudeAgent")
+        agentModel = AgentModel(rawValue: defaults.string(forKey: "agentModel") ?? "") ?? .sonnet
+        if FileManager.default.fileExists(atPath: history.path) {
+            do {
+                messages = try JSONDecoder().decode([Message].self, from: Data(contentsOf: history))
+            } catch {
+                self.error = "Saved chat could not be read."
+            }
+        }
+    }
+
+    func companionChat(_ prompt: String, onText: @escaping (String) -> Void) async throws {
+        if primary != AppleModel.id { try await runtime.ensureRunning() }
+        try await ModelClient.stream(route: .primary, model: primary, messages: [
+            ["role": "system", "content": "You are NOVA. Reply in English. Give advice without claiming to take actions."],
+            ["role": "user", "content": prompt],
+        ], temperature: temperature, thinking: false, image: nil, onText: onText)
+    }
+
+    /// Runs a task sent from the paired iPhone with the same agent the Mac uses, reporting each step as text.
+    func companionAgent(_ prompt: String, onText: @escaping (String) -> Void) async throws {
+        guard !busy else { throw NovaError("Mac NOVA is busy with another request.") }
+        busy = true
+        activity = "Running a request from your iPhone…"
+        var order: [String] = []
+        var steps: [String: AgentStep] = [:]
+        var answer = ""
+        func render() -> String {
+            let lines = order.compactMap { steps[$0] }.map { step -> String in
+                let mark = step.state == .done ? "✓" : (step.state == .failed ? "✕" : "…")
+                return "\(mark) \(step.title)" + (step.detail.isEmpty ? "" : " — " + step.detail)
+            }
+            return (lines + (answer.isEmpty ? [] : ["", answer])).joined(separator: "\n")
+        }
+        let handlers = AgentBrain.Handlers(
+            session: { _ in },
+            text: { text in answer = answer.isEmpty ? text : answer + "\n\n" + text; onText(render()) },
+            final: { text in if answer.isEmpty { answer = text }; onText(render()) },
+            step: { step in
+                if steps[step.id] == nil { order.append(step.id) }
+                steps[step.id] = step
+                onText(render())
+            },
+            status: { _ in })
+        defer {
+            busy = false
+            activity = "Ready"
+            try? FileManager.default.removeItem(at: NovaTools.stopFile)
+            AgentCursor.shared.stop()
+        }
+        do {
+            try FileManager.default.createDirectory(at: NovaTools.agentFolder, withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+            try? FileManager.default.removeItem(at: NovaTools.stopFile)
+            if usesClaude {
+                try await agent.run(prompt: prompt, session: nil, model: agentModel, handlers: handlers)
+            } else {
+                let model = route == .primary ? primary : ModelConfig.current.secondary
+                if model != AppleModel.id { try await runtime.ensureRunning() }
+                try await LocalAgent.run(prompt: prompt, model: model, context: memory, handlers: handlers)
+            }
+        } catch {
+            if Task.isCancelled { FileManager.default.createFile(atPath: NovaTools.stopFile.path, contents: nil) }
+            throw error
+        }
+    }
+
+    func save() {
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+            try JSONEncoder().encode(messages.filter { $0.isPrivateResult != true }).write(to: history, options: .atomic)
+        } catch {
+            self.error = "Chat could not be saved. \(error.localizedDescription)"
+        }
+    }
+
+    /// Speaks the reply when the request was voice, or when "Read replies aloud" is on.
+    func speakReplyIfNeeded() {
+        defer { voiceRequest = false }
+        guard autoRead || (voiceRequest && readVoiceReplies) else { return }
+        speak()
+    }
+
+    func notePetWorkStarted() {
+        webRetryPrompt = nil
+        petVoiceWorkStarted = petVoiceDraft ? .now : nil
+        petVoiceDraft = false
+    }
+
+    func clear() {
+        guard !busy else { return }
+        messages.removeAll()
+        webRetryPrompt = nil
+        agentSession = nil
+        save()
+    }
+
+    func researchWeb(_ query: String) {
+        guard !busy, !listening, !transcribing else { return }
+        runAgent(draft.trimmingCharacters(in: .whitespacesAndNewlines), researchQuery: query)
+    }
+
+    func retryWebWithClaude() {
+        guard !busy, !listening, !transcribing, draft.isEmpty, let prompt = webRetryPrompt else { return }
+        usesClaude = true
+        runAgent(prompt)
+    }
+
+    private func runAgent(_ prompt: String, researchQuery: String? = nil) {
+        let cloud = usesClaude
+        let localModel = route == .primary ? primary : ModelConfig.current.secondary
+        let recent = cloud ? [] : contextHistory(budget: 1200, includeActions: false)
+        let context = ([memory] + recent.map { "\($0.role): \($0.content)" }).joined(separator: "\n")
+        wake.suspendInput()
+        stopDictation()
+        voice.stopSpeaking()
+        error = nil
+        webRetryPrompt = nil
+        busy = true
+        activity = cloud ? "Starting Claude Code…" : "Starting local agent…"
+        messages.append(Message(role: "user", content: prompt))
+        messages.append(Message(role: "assistant", content: "", steps: []))
+        draft = ""
+        let index = messages.count - 1
+        let handlers = AgentBrain.Handlers(
+            session: { [weak self] in self?.agentSession = $0 },
+            text: { [weak self] text in
+                guard let self, messages.indices.contains(index) else { return }
+                let current = messages[index].content
+                messages[index].content = current.isEmpty ? text : current + "\n\n" + text
+            },
+            final: { [weak self] text in
+                guard let self, messages.indices.contains(index) else { return }
+                if messages[index].content.isEmpty { messages[index].content = text }
+            },
+            step: { [weak self] step in
+                guard let self, messages.indices.contains(index) else { return }
+                if !cloud { messages[index].isPrivateResult = true }
+                var steps = messages[index].steps ?? []
+                if let at = steps.firstIndex(where: { $0.id == step.id }) { steps[at] = step } else { steps.append(step) }
+                messages[index].steps = steps
+            },
+            status: { [weak self] in self?.activity = $0 })
+        generation = Task {
+            do {
+                if cloud {
+                    try await agent.run(prompt: prompt, session: agentSession, model: agentModel, handlers: handlers)
+                } else {
+                    try FileManager.default.createDirectory(at: NovaTools.agentFolder, withIntermediateDirectories: true,
+                                                            attributes: [.posixPermissions: 0o700])
+                    try? FileManager.default.removeItem(at: NovaTools.stopFile)
+                    if let query = researchQuery ?? WebResearch.query(for: prompt) {
+                        do { try await runtime.ensureRunning() } catch { try Task.checkCancellation() }
+                        let outcome: WebResearch.Outcome
+                        do {
+                            outcome = try await WebResearch.run(request: prompt, query: query, model: localModel, handlers: handlers)
+                        } catch {
+                            await ModelClient.unloadLocalModel(localModel)
+                            throw error
+                        }
+                        await ModelClient.unloadLocalModel(localModel)
+                        try Task.checkCancellation()
+                        messages[index].content = outcome.text
+                        messages[index].webSources = outcome.sources
+                        messages[index].isPrivateResult = true
+                        if !outcome.verified { webRetryPrompt = prompt }
+                    } else {
+                        try await runtime.ensureRunning()
+                        try await LocalAgent.run(prompt: prompt, model: localModel, context: context, handlers: handlers)
+                    }
+                }
+                activity = "Ready"
+                speakReplyIfNeeded()
+            } catch is CancellationError {
+                activity = "Stopped"
+            } catch {
+                activity = "Agent stopped"
+                if Task.isCancelled || FileManager.default.fileExists(atPath: NovaTools.stopFile.path) {
+                    activity = "Stopped"
+                } else {
+                    let message = error.localizedDescription
+                    self.error = cloud || message.localizedCaseInsensitiveContains("Claude")
+                        ? message : message + " You can switch to Claude to continue."
+                }
+            }
+            if messages.indices.contains(index) {
+                if messages[index].content.isEmpty {
+                    messages[index].content = activity == "Stopped" ? "Stopped." : "I couldn’t finish that."
+                }
+                // A turn that was cut off leaves no step spinning.
+                messages[index].steps = messages[index].steps?.map { step in
+                    var step = step
+                    if step.state == .running { step.state = .failed }
+                    return step
+                }
+            }
+            try? FileManager.default.removeItem(at: NovaTools.stopFile)
+            AgentCursor.shared.stop()
+            save()
+            generation = nil
+            busy = false
+        }
+    }
+
+    func pickImage() {
+        guard !busy else { return }
+        let picker = NSOpenPanel()
+        picker.allowedContentTypes = [.png, .jpeg, .heic, .webP]
+        picker.canChooseDirectories = false
+        picker.allowsMultipleSelection = false
+        if picker.runModal() == .OK { attachment = picker.url }
+    }
+
+    func showRecentGmail(_ count: Int) {
+        showPrivateBrowserResult("Gmail") { try await GmailInbox.read(limit: count) }
+    }
+
+    func showChromePage() {
+        showPrivateBrowserResult("Chrome page") {
+            try await Task.detached(priority: .userInitiated) { try NovaTools.readChromePage() }.value
+        }
+    }
+
+    func playYouTube(_ query: String) {
+        showPrivateBrowserResult("YouTube", showChat: false) { try await YouTubePlayback.play(query) }
+    }
+
+    private func showPrivateBrowserResult(_ source: String, showChat: Bool = true, read: @escaping () async throws -> String) {
+        guard !busy, !listening, !transcribing else { return }
+        wake.suspendInput()
+        messages.append(Message(role: "user", content: draft))
+        draft = ""
+        error = nil
+        busy = true
+        activity = showChat ? "Reading \(source)…" : "Opening YouTube in Chrome…"
+
+        generation = Task {
+            defer {
+                generation = nil
+                busy = false
+                voiceRequest = false
+                save()
+            }
+            do {
+                let reply = try await read()
+                try Task.checkCancellation()
+                messages.append(Message(role: "assistant", content: reply, isPrivateResult: true))
+                activity = "\(source) results ready"
+                if showChat { onWake?() }
+            } catch is CancellationError {
+                activity = "Reading stopped"
+            } catch {
+                activity = "\(source) needs attention"
+                self.error = error.localizedDescription
+                onWake?()
+            }
+        }
+    }
+
+    func requestSend() {
+        guard !busy, !listening, !transcribing, !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        if attachment != nil { visionConsent = true }
+        else if route.cloud && !usesClaude { cloudConsent = true }
+        else { send() }
+    }
+
+    func send() {
+        let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !busy, !listening, !transcribing, !prompt.isEmpty else { return }
+        guard prompt.utf8.count <= 6_000 else {
+            error = "Keep this message under 6,000 UTF-8 bytes to fit NOVA’s small context."
+            return
+        }
+        notePetWorkStarted()
+        if attachment == nil && (usesClaude || !route.cloud) {
+            runAgent(prompt)
+            return
+        }
+        let image = attachment
+        let selected = image == nil ? route : .primary
+        let config = ModelConfig.current
+        let model: String
+        switch selected {
+        case .groq: model = config.groq
+        case .openRouter: model = config.openRouter
+        default: model = (image != nil && primary == AppleModel.id && AppleModel.imagesSupported) ? AppleModel.id : config.vision
+        }
+        let recent = image == nil ? contextHistory(budget: max(0, 4_800 - prompt.utf8.count)) : []
+        wake.suspendInput()
+        stopDictation()
+        voice.stopSpeaking()
+        error = nil
+        busy = true
+        activity = image == nil ? "Connecting to \(model)…" : "Preparing image…"
+
+        generation = Task {
+            do {
+                var vision: ModelClient.ImageQuestion?
+                if let image {
+                    let encoded = try await Task.detached(priority: .userInitiated) {
+                        try Self.imagePayload(image)
+                    }.value
+                    vision = .init(prompt: prompt, base64: encoded)
+                }
+                if !selected.cloud && model != AppleModel.id { try await runtime.ensureRunning() }
+                try Task.checkCancellation()
+                let history: [[String: Any]] = recent.map { ["role": $0.role, "content": $0.content] }
+                let requestMessages = [["role": "system", "content": systemPrompt]] + history + [["role": "user", "content": prompt]]
+                messages.append(Message(role: "user", content: image == nil ? prompt : prompt + "\n[Image attached]"))
+                messages.append(Message(role: "assistant", content: ""))
+                draft = ""
+                attachment = nil
+                activity = "Waiting for \(model)…"
+                try await ModelClient.stream(route: selected, model: model, messages: requestMessages,
+                                             temperature: temperature, thinking: false, image: vision) { token in
+                    activity = "Responding · \(model)"
+                    messages[messages.count - 1].content += token
+                }
+                if messages.last?.content.isEmpty == true {
+                    throw NovaError("The model produced no visible answer. Try a shorter task or another model.")
+                }
+                activity = "Ready"
+                speakReplyIfNeeded()
+            } catch is CancellationError {
+                activity = "Stopped"
+            } catch let failure as URLError where failure.code == .cancelled {
+                activity = "Stopped"
+            } catch let failure as URLError where !selected.cloud && failure.code == .cannotConnectToHost {
+                activity = "Ollama offline"
+                error = "Start Ollama with scripts/serve-local.sh, then resend your message."
+            } catch {
+                activity = "Request failed"
+                self.error = error.localizedDescription
+            }
+            if let last = messages.last, last.role == "assistant" && last.content.isEmpty {
+                messages.removeLast()
+                _ = messages.popLast()
+                if draft.isEmpty {
+                    draft = prompt
+                    attachment = image
+                }
+            }
+            save()
+            generation = nil
+            busy = false
+        }
+    }
+
+    func stop() {
+        petVoiceWorkStarted = nil
+        petVoiceDraft = false
+        voiceRequest = false
+        setWakeEnabled(false)
+        stopForegroundActivity()
+    }
+
+    private func stopForegroundActivity() {
+        agent.cancel()
+        generation?.cancel()
+        stopDictation()
+        voice.stopSpeaking()
+    }
+
+    func shutdown() {
+        wake.stop()
+        stopForegroundActivity()
+        runtime.shutdown()
+    }
+
+    private func contextHistory(budget: Int, includeActions: Bool = true) -> [Message] {
+        var remaining = budget
+        var result: [Message] = []
+        let recent = messages.reversed().lazy.filter {
+            $0.isPrivateResult != true && (includeActions || $0.steps?.isEmpty != false)
+        }.prefix(8)
+        for item in recent {
+            remaining -= item.content.utf8.count + 32
+            if remaining < 0 { break }
+            result.append(item)
+        }
+        while result.last?.role == "assistant" { result.removeLast() }
+        return result.reversed()
+    }
+
+    nonisolated static func imagePayload(_ url: URL) throws -> String {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 768,
+              ] as CFDictionary) else { throw NovaError("Could not decode the selected image.") }
+        let data = NSMutableData()
+        guard let encoder = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil)
+        else { throw NovaError("Could not prepare the image.") }
+        CGImageDestinationAddImage(encoder, image, [kCGImageDestinationLossyCompressionQuality: 0.82] as CFDictionary)
+        guard CGImageDestinationFinalize(encoder) else { throw NovaError("Could not encode the image.") }
+        return (data as Data).base64EncodedString()
+    }
+
+    func keepWakeSession() {
+        showWakeIdlePrompt = false
+        wake.keepListening()
+    }
+
+    func endWakeSession() {
+        showWakeIdlePrompt = false
+        wake.endSession()
+    }
+
+    func setWakeEnabled(_ enabled: Bool) {
+        wakeEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: "wakeEnabled")
+        if enabled {
+            startWakeListener()
+        } else {
+            wake.stop()
+            showWakeIdlePrompt = false
+            wakeStatus = ""
+        }
+    }
+
+    func startWakeListener() {
+        guard wakeEnabled else { return }
+        wakeStatus = "Starting wake-word listening…"
+        wake.start(available: { [weak self] in
+            guard let self else { return false }
+            return !busy && dictation == nil && !voice.isSpeaking && !showSettings
+                && attachment == nil && mailDraft == nil && draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }, locale: { [weak self] in
+            self?.speechLocale ?? "en-US"
+        }, state: { [weak self] status in
+            if self?.wakeStatus != status { self?.wakeStatus = status }
+        }, activated: { [weak self] in
+            self?.onWake?()
+        }, request: { [weak self] text in
+            guard let self else { return }
+            draft = text
+            voiceRequest = true
+            petVoiceDraft = true
+            onWakeRequest?()
+        }, idlePrompt: { [weak self] show in
+            self?.showWakeIdlePrompt = show
+            if show { self?.onWake?() }
+        }, failed: { [weak self] message in
+            self?.setWakeEnabled(false)
+            self?.error = message
+        })
+    }
+
+    func toggleDictation() {
+        guard !busy, !transcribing else { return }
+        if listening {
+            finishDictation()
+            return
+        }
+        guard dictation == nil else { return }
+        wake.suspendInput()
+        error = nil
+        voice.stopSpeaking()
+        dictation = Task {
+            do {
+                try await voice.start()
+                listening = true
+                try await Task.sleep(for: .seconds(45))
+                finishDictation()
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.error = error.localizedDescription
+                stopDictation()
+            }
+        }
+    }
+
+    private func finishDictation() {
+        dictation?.cancel()
+        listening = false
+        transcribing = true
+        let locale = speechLocale
+        dictation = Task {
+            defer {
+                dictation = nil
+                transcribing = false
+            }
+            do {
+                let text = try await voice.finish(locale: locale)
+                draft = draft.isEmpty ? text : draft + " " + text
+                voiceRequest = true
+                petVoiceDraft = !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            } catch is CancellationError {
+                return
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    private func stopDictation() {
+        dictation?.cancel()
+        voice.cancel()
+        listening = false
+        if !transcribing { dictation = nil }
+    }
+
+    func speak() {
+        guard let reply = messages.last(where: { $0.role == "assistant" }), !reply.content.isEmpty else { return }
+        wake.suspendInput()
+        stopDictation()
+        // Agent replies can hold progress notes. Speak the closing paragraph, without markdown symbols.
+        let closing = reply.content.components(separatedBy: "\n\n").last { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } ?? reply.content
+        let plain = closing.replacingOccurrences(of: "[*_`#]", with: "", options: .regularExpression)
+        do { try voice.speak(String(plain.prefix(700))) }
+        catch { self.error = error.localizedDescription }
+    }
+
+    func previewVoice() {
+        guard !busy, !listening, !transcribing else { return }
+        voicePreviewError = nil
+        let sample = speechLocale == "ta-IN" ? "வணக்கம்! நான் நோவா." : "Hi, I’m NOVA. This is how I’ll sound when I read a reply."
+        do { try voice.speak(sample) }
+        catch { voicePreviewError = error.localizedDescription }
+    }
+}

@@ -1,0 +1,14 @@
+.DS_Store
+build/
+dist/
+bin/
+obj/
+.gradle/
+.kotlin/
+local.properties
+xcuserdata/
+__pycache__/
+shots/
+*.apk
+*.exe
+*.log

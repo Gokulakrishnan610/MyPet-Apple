@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOVA Architecture Plans</title>
+<style>
+:root{color-scheme:light dark;font:17px/1.55 system-ui;--line:#8796a770;--fill:#5892db18}
+body{max-width:850px;margin:auto;padding:2rem 1rem 4rem}
+h1,h2,h3{line-height:1.18} h1{font-size:clamp(2.2rem,7vw,3.5rem);margin-bottom:.5rem}
+nav{display:flex;flex-wrap:wrap;gap:.65rem;margin:1.25rem 0}nav a,.node{padding:.55rem .8rem;border:1px solid var(--line);border-radius:.6rem;background:var(--fill)}
+section{margin-top:2rem;padding-top:1rem;border-top:1px solid var(--line)}
+figure{margin:1rem 0;padding:1rem;border:1px solid var(--line);border-radius:.8rem;text-align:center}
+.flow,.split{display:flex;justify-content:center;align-items:center;gap:.55rem}.split>.node{flex:1}
+.node{display:inline-block}.down{display:block;padding:.15rem}figcaption{margin-top:.75rem;font-size:.9rem}
+li{margin:.4rem 0}code{overflow-wrap:anywhere}
+.preview{margin:1.25rem 0;padding:clamp(.85rem,3vw,1.4rem);border:1px solid var(--line);border-radius:.9rem}
+.preview-bar{display:flex;align-items:center;gap:.8rem;min-height:2.8rem}
+.preview h3{margin:.5rem 0}
+.choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,14rem),1fr));gap:.65rem;margin:.8rem 0}
+.preview button{font:inherit;color:inherit;text-align:left;padding:.6rem .8rem;min-height:44px;border:1px solid var(--line);border-radius:.6rem;background:var(--fill);cursor:pointer}
+.choices small{display:block;margin-top:.25rem}
+.badge{font-size:.8rem;letter-spacing:.04em;font-weight:700}
+.preview [data-panel]:not([hidden]){animation:enter .2s ease-out}
+@keyframes enter{from{opacity:.5;transform:translateX(.4rem)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.preview [data-panel]:not([hidden]){animation:none}}
+details{padding:.6rem 0;border-bottom:1px solid var(--line)}
+summary{font-weight:600;cursor:pointer}
+@media(max-width:550px){.flow{flex-direction:column}.flow .arrow{transform:rotate(90deg)}}
+</style>
+<header>
+<h1>NOVA on iPhone and Mac</h1>
+<p>One English iPhone app with two workspaces. Choose <strong>On iPhone</strong> for local features or <strong>Computer Connection</strong> to open a separate workspace for Mac NOVA.</p>
+<nav aria-label="Plans"><a href="#preview">App preview</a><a href="#a">A · iPhone app</a><a href="#b">B · Mac connection</a><a href="#c">C · Multiagent tasks</a></nav>
+</header>
+<main>
+<section id="preview">
+<h2>Try the iPhone navigation</h2>
+<p>The preview uses sample data. Choose a workspace, open a feature, then use Back to return one level.</p>
+<div class="preview" id="nova-preview">
+<div class="preview-bar"><button type="button" id="preview-back" hidden>← Back</button><span class="badge" id="preview-path" aria-live="polite">NOVA</span></div>
+<div data-panel="home">
+<h3 tabindex="-1">Where should NOVA run?</h3>
+<div class="choices">
+<button type="button" data-open="iphone"><strong>On iPhone</strong><small>Chat, dictation, photos, and model downloads</small></button>
+<button type="button" data-open="computer"><strong>Computer Connection</strong><small>Mac chat, automation, activity, and screen sharing</small></button>
+</div>
+</div>
+<div data-panel="iphone" hidden>
+<h3 tabindex="-1">On iPhone</h3>
+<p>Offline workspace · iPhone models and history</p>
+<div class="choices">
+<button type="button" data-open="phone-chat">Chat and attachments</button>
+<button type="button" data-open="phone-settings">Models, voice, and storage</button>
+</div>
+</div>
+<div data-panel="phone-chat" hidden>
+<h3 tabindex="-1">iPhone chat</h3>
+<p>Type a message, record a voice draft, or choose a photo to extract text. NOVA streams the reply and can read it aloud.</p>
+<p class="node">Sample prompt · Summarize the text in this photo.</p>
+</div>
+<div data-panel="phone-settings" hidden>
+<h3 tabindex="-1">Models, voice, and storage</h3>
+<p>Show the active engine, model download status, free space, voice preview, and controls to clear local chat or remove a model.</p>
+</div>
+<div data-panel="computer" hidden>
+<h3 tabindex="-1">Computer Connection</h3>
+<p>Sample device · Mac NOVA connected over Wi-Fi</p>
+<div class="choices">
+<button type="button" data-open="mac-chat">Mac Chat</button>
+<button type="button" data-open="mac-tools">Tools and Automation</button>
+<button type="button" data-open="mac-tasks">Tasks and Activity</button>
+<button type="button" data-open="mac-screen">See My Mac</button>
+<button type="button" data-open="mac-settings">Devices and Settings</button>
+</div>
+</div>
+<div data-panel="mac-chat" hidden>
+<h3 tabindex="-1">Mac Chat</h3>
+<p>Send a prompt to the selected Mac. Show which engine the Mac is using and stream the reply into the Mac conversation on the phone.</p>
+</div>
+<div data-panel="mac-tools" hidden>
+<h3 tabindex="-1">Tools and Automation</h3>
+<p>Show available Mac capabilities by category. Open a tool to review its target, inputs, and any Mac approval needed.</p>
+<ul><li>Browser and research</li><li>Apps and quick actions</li><li>Mail and messages</li><li>Workflows and coding</li></ul>
+</div>
+<div data-panel="mac-tasks" hidden>
+<h3 tabindex="-1">Tasks and Activity</h3>
+<p class="node">Sample task · Compare onboarding guidance · Running</p>
+<p>Open a task to see its steps, results, and which actions are waiting for approval. Cancel a specific task from its detail screen.</p>
+</div>
+<div data-panel="mac-screen" hidden>
+<h3 tabindex="-1">See My Mac</h3>
+<p>Sample state · Waiting for window selection on Mac</p>
+<p>The Mac owner chooses the window to share. The iPhone then shows a view-only preview and a Stop Viewing control.</p>
+</div>
+<div data-panel="mac-settings" hidden>
+<h3 tabindex="-1">Devices and Settings</h3>
+<p>Pair a Mac, switch devices, view permissions, disconnect, or remove a pairing. Show the last connection and which features this Mac supports.</p>
+</div>
+</div>
+</section>
+<section id="a">
+<h2>Plan A · One iPhone app with two workspaces</h2>
+<p>Build a SwiftUI app for the iPhone 18 Pro Max. The home screen offers both workspaces. <strong>On iPhone</strong> runs the English chat, voice, and photo features below. <strong>Computer Connection</strong> opens the Mac workspace in Plan B. Each workspace shows where its requests run.</p>
+<figure>
+<span class="node">NOVA Home · Choose where to work</span>
+<span class="down" aria-hidden="true">↙ &nbsp; ↘</span>
+<div class="split"><span class="node">On iPhone<br>Chat, voice, photos</span><span class="node">Computer Connection<br>Mac tools, tasks, screen</span></div>
+<figcaption>Back moves from a feature to its workspace, then from the workspace to Home.</figcaption>
+</figure>
+<figure>
+<div class="flow"><span class="node">Type, speak, or pick a photo</span><span class="arrow" aria-hidden="true">→</span><span class="node">Prepare prompt on iPhone</span><span class="arrow" aria-hidden="true">→</span><span class="node">Run on-device model</span></div>
+<span class="down" aria-hidden="true">↓</span><span class="node">Stream reply and optionally read it aloud</span>
+<figcaption>All processing takes place on the iPhone once the required models are available.</figcaption>
+</figure>
+<ul>
+<li><strong>Chat.</strong> Use Apple Foundation Models when available. Offer Qwen3 1.7B in 4-bit MLX as a downloadable fallback. Compare Gemma 3 1B IT if latency or heat calls for a smaller model.</li>
+<li><strong>Voice and photos.</strong> Use Whisper Base English for transcription, iOS speech synthesis for playback, and Apple Vision for OCR. Show the transcription before sending.</li>
+<li><strong>Back and switching.</strong> Use a SwiftUI navigation stack. Preserve drafts and history separately for On iPhone and each paired Mac. Going Back leaves a submitted Mac task running and lets the user reopen it from Activity. Cancel is a separate action.</li>
+<li><strong>Compatibility.</strong> Target iOS 26 and later for the first release. Check Apple model availability separately from the OS version. Use the downloadable engine on devices that meet its requirements. A compatible paired Mac is also available as an explicit destination when the local model cannot run. Older bridge versions advertise the options they support.</li>
+<li><strong>Build and verify.</strong> Start with chat and cancellation, then add downloads, voice, and photos. Install through Xcode and verify the flows in Airplane Mode on the physical phone. Measure memory, latency, and heat before choosing the default fallback.</li>
+</ul>
+<p><a href="https://developer.apple.com/foundation-models-framework/">Apple Foundation Models</a> · <a href="https://github.com/ml-explore/mlx-swift-lm">MLX Swift LM</a></p>
+</section>
+<section id="b">
+<h2>Plan B · The iPhone connects to Mac NOVA</h2>
+<p>After pairing, <strong>Computer Connection</strong> opens a separate screen with the selected Mac, connection status, and a feature menu. The iPhone sends a typed request. The Mac runs it through its existing NOVA tools and streams status and results back.</p>
+<figure>
+<div class="flow"><span class="node"><strong>iPhone</strong><br>Chat, tasks, settings</span><span class="arrow" aria-hidden="true">⇄</span><span class="node"><strong>Paired Wi-Fi connection</strong><br>Bonjour discovery and TLS</span><span class="arrow" aria-hidden="true">⇄</span><span class="node"><strong>Mac NOVA</strong><br>Models, task queue, Mac tools</span></div>
+<figcaption>Wi-Fi carries full chat and tasks. Optional Bluetooth supports nearby discovery and small status or cancellation messages.</figcaption>
+</figure>
+<ol>
+<li><strong>Pair.</strong> Scan a short-lived QR code from the Mac, verify its identity, and confirm the phone on the Mac. Allow revocation in Mac settings.</li>
+<li><strong>Submit and follow.</strong> The Mac assigns a task ID and streams queued, running, waiting for approval, and final states. After reconnecting, the phone resumes from the last event. Duplicate requests reuse the original task ID.</li>
+<li><strong>Control.</strong> Let the phone cancel tasks and change selected preferences. The Mac keeps credentials and sensitive approvals. If the Mac sleeps or disconnects, show the last known status and refresh when it returns.</li>
+</ol>
+<p>Build same-network Wi-Fi first. Test direct Wi-Fi and Bluetooth on the two devices after the basic connection works.</p>
+<h3>Mac feature menu</h3>
+<details open><summary>Mac Chat and models</summary>
+<p>Use the Mac’s Local or configured Claude route. Stream replies and action progress. Show which model is selected and request changes only for preferences the Mac exposes. Provider credentials stay in Mac Keychain.</p></details>
+<details open><summary>Browser and research</summary>
+<p>Expose the Mac’s existing web search, source reading, Chrome page inspection, and reviewed browser checks. Show the browser or page target and return citations or a check result. A private tab or inbox requires the relevant Mac access and explicit sharing with the paired phone.</p></details>
+<details open><summary>Apps, files, and communications</summary>
+<p>Offer supported quick actions for apps such as Calendar, Reminders, Notes, Mail, and Safari. Show file scope before a workflow reads a selected folder. Draft mail or messages through existing Mac tools and handle send approval on the Mac. Report unavailable permissions in the phone UI.</p></details>
+<details open><summary>Automation Studio and coding</summary>
+<p>Expose reviewed workflows, browser checks, and coding requests that hand off to Codex or Claude Code. Show the project folder, requested action, and result. Launch only actions the Mac supports and record the actual outcome, including when a tool requires a local confirmation or opens Terminal.</p></details>
+<details open><summary>Tasks and Activity</summary>
+<p>Show queued, running, waiting for approval, complete, failed, and cancelled tasks. Open a task to inspect its steps and results. Restore progress by task ID after reconnect. Plan C adds parallel workers and displays subtasks in the same view.</p></details>
+<details open><summary>See My Mac</summary>
+<p>Start with the active task and its verified result. Add a view-only screen option for a window selected on the Mac using the ScreenCaptureKit system picker. Send the preview over the paired connection while sharing is active, show a visible sharing state, and stop on request, disconnect, or lock. Put clicks, typing, and other actions through the existing reviewed Mac tools.</p>
+<p><a href="https://developer.apple.com/documentation/screencapturekit/sccontentsharingpicker">Apple’s system content-sharing picker</a></p></details>
+<details open><summary>Devices, settings, and companion</summary>
+<p>Show paired devices, bridge version, available features, and permission status. Offer selected Mac preferences such as the active model and pet visibility where the bridge supports them. Direct microphone, screen, Accessibility, and app permission changes to the Mac.</p></details>
+<h3>Delivery and compatibility checks</h3>
+<ol>
+<li>Ship the shared home, Back navigation, and on-device workspace. Verify the local features on the phone in Airplane Mode.</li>
+<li>Add pairing, Mac chat, and Activity. Test reconnect, task cancellation, and switching back to On iPhone without losing its draft.</li>
+<li>Add Mac features behind a capability list negotiated at connection time. Test against an older bridge and show a clear update state for an unavailable feature.</li>
+<li>Add See My Mac after verifying window selection, stop behavior, and what the phone displays if the Mac locks or goes offline.</li>
+</ol>
+<p><a href="https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy">Apple local network privacy</a> · <a href="https://developer.apple.com/documentation/corebluetooth">Core Bluetooth</a></p>
+</section>
+<section id="c">
+<h2>Plan C · Mac NOVA delegates work</h2>
+<p>Give Mac NOVA a coordinator and a task queue. The coordinator can split a complex request into subtasks with dependencies. Independent reads can overlap, and desktop actions take turns so workers share the cursor safely.</p>
+<figure>
+<span class="node">Request · Compare web guidance with my checklist</span>
+<span class="down" aria-hidden="true">↓</span><span class="node">Coordinator validates the plan</span>
+<span class="down" aria-hidden="true">↙ &nbsp; ↘</span>
+<div class="split"><span class="node">Research worker<br>Find public sources</span><span class="node">File worker<br>Read the selected checklist</span></div>
+<span class="down" aria-hidden="true">↘ &nbsp; ↙</span><span class="node">Combine findings into a draft with sources</span>
+<figcaption>The draft waits for both reads. A separate desktop action can save or send it with the applicable approval.</figcaption>
+</figure>
+<ul>
+<li><strong>Start with one queue.</strong> Add task IDs, progress, and per-task cancellation to the current Mac runner before allowing parallel execution.</li>
+<li><strong>Add limited parallelism.</strong> Start with two independent read jobs, one local inference slot, and one exclusive desktop slot. Workers can share the current model.</li>
+<li><strong>Verify recovery.</strong> Cancel one job without interrupting others. Preserve completed results and check the outcome of interrupted writes before retrying. Let Plan B show the same task events on the phone.</li>
+</ul>
+</section>
+</main>
+<script>
+const preview = document.getElementById("nova-preview");
+const back = document.getElementById("preview-back");
+const path = document.getElementById("preview-path");
+const panels = new Map([...preview.querySelectorAll("[data-panel]")].map(panel => [panel.dataset.panel, panel]));
+const stack = [{ key: "home", opener: null }];
+
+function showPanel(focusTarget) {
+  const active = panels.get(stack.at(-1).key);
+  for (const panel of panels.values()) panel.hidden = panel !== active;
+  back.hidden = stack.length === 1;
+  const workspace = stack[1]?.key === "computer" ? "Computer Connection" : "On iPhone";
+  path.textContent = stack.length === 1 ? "NOVA" : "NOVA / " + workspace;
+  (focusTarget ?? active.querySelector("h3")).focus();
+}
+
+preview.addEventListener("click", event => {
+  const opener = event.target.closest("button[data-open]");
+  if (!opener || !panels.has(opener.dataset.open)) return;
+  stack.push({ key: opener.dataset.open, opener });
+  showPanel();
+});
+
+back.addEventListener("click", () => {
+  if (stack.length > 1) showPanel(stack.pop().opener);
+});
+</script>
+</html>

@@ -1,0 +1,18 @@
+{
+  "primary": "qwen2.5:1.5b",
+  "secondary": "qwen3:1.7b",
+  "vision": "moondream:1.8b",
+  "localChoices": [
+    "qwen2.5:1.5b",
+    "qwen3:1.7b",
+    "gemma3:1b-it-qat",
+    "qwen2.5:3b",
+    "llama3.2:3b",
+    "phi3:mini"
+  ],
+  "groq": "openai/gpt-oss-120b",
+  "openRouter": "openrouter/free",
+  "context": 2048,
+  "outputTokens": 512,
+  "tamil": "gemma3:1b-it-qat"
+}

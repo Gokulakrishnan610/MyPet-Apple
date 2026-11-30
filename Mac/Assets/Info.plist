@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>local.nova.pet</string>
+<key>CFBundleExecutable</key><string>NOVA</string>
+<key>CFBundleName</key><string>NOVA</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>LSUIElement</key><true/>
+<key>NSAppleEventsUsageDescription</key><string>NOVA uses Automation to control Chrome, Mail, Messages and other apps when you ask the agent to.</string>
+<key>NSMicrophoneUsageDescription</key><string>NOVA uses the microphone for dictation and to listen locally when you enable the Hey Nova wake phrase.</string>
+<key>NSLocalNetworkUsageDescription</key><string>NOVA connects to your paired iPhone to receive tasks.</string>
+<key>NSBonjourServices</key><array><string>_novalink._tcp</string></array>
+</dict></plist>

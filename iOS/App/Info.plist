@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>CFBundleDisplayName</key><string>NOVA</string>
+<key>CFBundleExecutable</key><string>$(EXECUTABLE_NAME)</string>
+<key>CFBundleIdentifier</key><string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+<key>CFBundleName</key><string>$(PRODUCT_NAME)</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>UILaunchScreen</key><dict/>
+<key>NSSupportsLiveActivities</key><true/>
+<key>UIBackgroundModes</key><array><string>audio</string></array>
+<key>NSMicrophoneUsageDescription</key><string>NOVA uses the microphone to dictate a draft and to listen for “Hey Nova”.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>NOVA uses English on-device speech recognition to transcribe your draft.</string>
+<key>NSLocalNetworkUsageDescription</key><string>NOVA finds your paired Mac and sends tasks over your local network.</string>
+<key>NSAlarmKitUsageDescription</key><string>NOVA sets alarms and timers when you ask it to.</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>NOVA adds events and reads your upcoming schedule when you ask it to.</string>
+<key>NSCalendarsWriteOnlyAccessUsageDescription</key><string>NOVA adds events when you ask it to.</string>
+<key>NSRemindersFullAccessUsageDescription</key><string>NOVA adds reminders and reads what is due when you ask it to.</string>
+<key>NSCameraUsageDescription</key><string>NOVA uses the camera to scan the pairing QR code shown on your Mac.</string>
+<key>NSBonjourServices</key><array><string>_novalink._tcp</string></array>
+</dict></plist>
