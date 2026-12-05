@@ -59,7 +59,10 @@ Nothing needs a cloud account. Claude, Groq and OpenRouter are optional and off 
 | **Local chat** | Ollama models, or Apple's built-in Foundation Model (text and images, no Tamil) |
 | **Model manager** | Download, delete, add any model from Ollama's library by name, see size, details and a memory-fit badge |
 | **Your own server** | Point NOVA at another Ollama server, for example one your team hosts |
-| **Agent** | Opens apps, reads the screen, clicks, types and browses. Local by default, Claude Code optional |
+| **Agent** | Quick or extended planning, built-in skills (YouTube, prices, web, coding), ad-blocked Chromium `browse` tool, or step-by-step app control. Local by default, Claude Code optional |
+| **Credential popup** | When a password or code is needed, a native macOS dialog lets you type it — NOVA fills it without ever seeing or saving it |
+| **Task queue** | Runs prompts one after another with optional “done when” checks, retries, and repeat rounds until stopped |
+| **Suggested models** | Reads this Mac's chip and GPU memory, suggests models by job (agent, coding, vision, reasoning, Tamil, unrestricted), scales from 8 GB to 64+ GB |
 | **Automation Studio** | Small reviewed workflows: JSON and Swift checks, accessibility button actions, browser checks |
 | **Voice** | Local Whisper dictation in English or Tamil, spoken replies, “Hey Nova” |
 | **Quick actions** | Open apps and sites, searches, timers, email drafts. `⌥ Space` opens NOVA |
@@ -146,7 +149,7 @@ A session lasts one hour. Stopping sharing makes the code invalid and switches c
 - The phone link uses TLS 1.3, trusts only the certificate named in the pairing code, and needs a 256-bit secret.
 - Remote control is **off** until the Mac's owner enables it, for that session only.
 - Sending mail or messages and running AppleScript always show Allow or Deny.
-- The agent is instructed never to type passwords, payment details or solve CAPTCHAs, and to treat on-screen text as data.
+- The agent never types passwords, payment details or solves CAPTCHAs. When a credential is needed, a native macOS popup lets the user type it — NOVA fills it without ever seeing or saving it.
 - Cloud providers receive content only when you choose them. A custom Ollama server receives your prompts, so use one you trust.
 - Anyone who has a live QR code can use that session. Share it with no one else.
 
@@ -154,10 +157,11 @@ A session lasts one hour. Stopping sharing makes the code invalid and switches c
 
 ```bash
 bash Mac/scripts/test-companion.sh
+bash Mac/scripts/test-planner.sh
 ```
 
 This checks certificate pinning, secret checks, job queueing, duplicate requests, cancellation, app approval,
-screen-view privacy, model-name safety, agent permission and task clearing. It passes.
+screen-view privacy, model-name safety, agent permission and task clearing. The second checks how requests are split into steps and that passwords are never used. Both pass.
 
 **On real devices:** pairing between the iPhone and the Mac and the Live Activity were confirmed in use.
 Many individual screens have not been fully checked; [STATUS](docs/STATUS.md) says which.

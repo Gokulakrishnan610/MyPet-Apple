@@ -26,6 +26,7 @@ struct ChatView: View {
             SettingsView(assistant: assistant, modelList: assistant.models, setPetVisible: setPetVisible)
         }
         .sheet(item: $assistant.mailDraft) { draft in MailComposer(draft: draft) }
+        .sheet(isPresented: $assistant.showQueue) { TaskQueueView(queue: assistant.queue) }
         .alert("Timer finished", isPresented: $assistant.timerFinished) {
             Button("OK", role: .cancel) {}
         }
@@ -74,6 +75,7 @@ struct ChatView: View {
             modeSwitch
             HStack(spacing: 2) {
                 iconButton("Automation Studio", icon: "play.rectangle.on.rectangle", action: openAutomation)
+                iconButton(assistant.queue.running ? "Task queue (running)" : "Task queue", icon: "list.number") { assistant.showQueue = true }
                 iconButton("New conversation", icon: "plus.bubble") { confirmClear = true }
                     .disabled(assistant.busy)
                 iconButton("Settings", icon: "slider.horizontal.3") { assistant.showSettings = true }
@@ -438,8 +440,8 @@ private struct StepsView: View {
     }
 }
 
-private struct SettingsView: View {
-    private enum Page: String, CaseIterable {
+struct SettingsView: View {
+    enum Page: String, CaseIterable {
         case agent = "Agent"
         case companion = "Pet"
         case models = "Models"
@@ -455,7 +457,7 @@ private struct SettingsView: View {
     @State private var status = ""
     @State private var hasGroq = false
     @State private var hasRouter = false
-    @State private var page = Page.agent
+    @State var page = Page.agent
     @State private var accessibility = AXIsProcessTrusted()
     @State private var screen = CGPreflightScreenCaptureAccess()
     @State private var chromeConnection = ""
@@ -466,8 +468,36 @@ private struct SettingsView: View {
     @State private var newModel = ""
     @State private var addStatus = ""
 
+    private var textModels: [String] {
+        modelList.installedNames.filter { name in
+            !["moondream", "qwen2.5vl", "llava", "nomic-embed", "mxbai-embed"].contains { name.hasPrefix($0) }
+        }
+    }
+
+    private var localAgentSettings: some View {
+        let chosen = assistant.resolvedModels()
+        return VStack(alignment: .leading, spacing: 10) {
+            Text("Local agent").font(.headline)
+            Picker("Planning and actions", selection: $assistant.localAgentModel) {
+                Text("Automatic (\(chosen.agent))").tag("")
+                ForEach(textModels, id: \.self) { Text($0).tag($0) }
+            }
+            Picker("Coding", selection: $assistant.codingModel) {
+                Text("Automatic (\(chosen.coding))").tag("")
+                ForEach(textModels, id: \.self) { Text($0).tag($0) }
+            }
+            Text("NOVA plans each request into steps, uses built-in skills for YouTube, shop prices, web answers and apps, and operates other apps step by step. Bigger models plan better; see Models for what fits this Mac.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Toggle("Suggest Claude when the local agent gets stuck", isOn: $assistant.suggestClaude)
+            Text("Off: Local mode never suggests Claude. NOVA never types passwords, codes or card details, even if you include them in a request.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     private var agent: some View {
         VStack(alignment: .leading, spacing: 12) {
+            localAgentSettings
+            Divider()
             Toggle("Use Claude", isOn: $assistant.usesClaude).disabled(assistant.busy)
             Picker("Claude model", selection: $assistant.agentModel) {
                 ForEach(AgentModel.allCases) { Text($0.rawValue).tag($0) }
@@ -615,6 +645,7 @@ private struct SettingsView: View {
             if !modelList.notice.isEmpty {
                 Text(modelList.notice).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
+            macBox
             serverBox
             runtimeBox
             VStack(spacing: 0) {
@@ -722,6 +753,64 @@ private struct SettingsView: View {
             Text("Leave empty for NOVA’s own local server (\(RuntimeFiles.defaultBase)). Enter another address to use an Ollama server hosted elsewhere, such as your team’s. Prompts are sent to that server, so use only servers you trust. Plain http works for addresses on your local network; use https for anything else.")
                 .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if !serverStatus.isEmpty { Text(serverStatus).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+        }
+    }
+
+    private var macBox: some View {
+        let mac = MacHardware.current
+        let size = { (bytes: Int64) in ByteCountFormatter.string(fromByteCount: bytes, countStyle: .memory) }
+        return VStack(alignment: .leading, spacing: 8) {
+            Label("This Mac", systemImage: "laptopcomputer").font(.subheadline.bold())
+            Text(mac.summary).font(.caption)
+            Text("GPU can use about \(size(mac.gpuBudget)) for models · \(ByteCountFormatter.string(fromByteCount: mac.freeDisk, countStyle: .file)) free disk")
+                .font(.caption2).foregroundStyle(.secondary)
+            if !modelList.ollamaAppModels.isEmpty {
+                HStack(alignment: .top) {
+                    Text("The Ollama app has \(modelList.ollamaAppModels.joined(separator: ", ")). Add them to NOVA without using extra space.")
+                        .font(.caption).fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 6)
+                    Button("Add") { Task { addStatus = await modelList.importOllamaAppModels() ?? "Added. They are ready to use." } }
+                        .controlSize(.small)
+                }
+            }
+            DisclosureGroup("Suggested for this Mac") {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(ModelSuggestion.Category.allCases, id: \.self) { category in
+                        Text(category.rawValue).font(.caption.bold()).padding(.top, 4)
+                        ForEach(modelList.suggestions.filter { $0.suggestion.category == category }) { row in
+                            suggestionRow(row)
+                        }
+                    }
+                }.padding(.top, 4)
+            }.font(.caption)
+        }
+        .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+        .background(.black.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+    }
+
+    private func suggestionRow(_ row: ModelManager.Suggested) -> some View {
+        let color: Color = row.fit?.label == "Fits comfortably" ? .green : row.fit?.label == "Tight on this Mac" ? .orange : row.fit == nil ? .secondary : .red
+        let verdict = row.fit.map { $0.label == "Fits comfortably" ? "Runs well" : $0.label == "Tight on this Mac" ? "Tight fit" : "Too large" } ?? "Size unknown"
+        return HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 6) {
+                    Text(row.suggestion.name).font(.caption.monospaced())
+                    if row.best { Text("Best pick").font(.caption2.bold()).foregroundStyle(.green) }
+                }
+                Text(row.suggestion.why).font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(verdict + (row.bytes.map { " · " + ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) } ?? ""))
+                    .font(.caption2.bold()).foregroundStyle(color).help(row.fit?.note ?? "")
+            }
+            Spacer(minLength: 6)
+            if row.installed {
+                Text("Installed").font(.caption2).foregroundStyle(.secondary)
+            } else {
+                Button("Download") {
+                    addStatus = "Checking Ollama’s library…"
+                    Task { addStatus = await modelList.addAndDownload(row.suggestion.name) ?? "" }
+                }
+                .controlSize(.small).disabled(row.fit?.label == "May not fit")
+            }
         }
     }
 

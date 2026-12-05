@@ -124,6 +124,31 @@ From the NOVA menu bar icon, choose **Listen for “Hey Nova”** and allow micr
 
 Wake recognition runs locally with the installed Whisper model. NOVA keeps a short audio buffer in memory, decodes speech after a pause, and removes the temporary audio used by Whisper. It pauses during manual dictation, reply generation, playback, and when a draft or attachment is waiting. Use **Stop Listening for “Hey Nova”** or **Stop Activity** to release the microphone.
 
+## Local agent: plans, skills and task queue
+
+A local request is first planned into steps. NOVA detects whether a task is quick or complex:
+
+- **Quick plan:** simple, direct requests ("open Notes", "play Believer on YouTube") use rule-based classification and execute immediately — no model call, no overthinking.
+- **Extended plan:** complex, multi-part or research-heavy requests ("research the best laptops under 50k, compare on Amazon and Flipkart, summarise") get model-planned decomposition with up to 10 sub-steps, verification after each step, and a summary if anything fails.
+
+Built-in skills handle common tasks without clicking: YouTube playback in Chrome, store prices from Amazon (.in, .com, .co.uk) and Flipkart, web answers with sources, Google searches, apps, 30+ known sites, timers, coding and writing. Anything else goes to the step-by-step computer agent. Tamil-English phrasing ("youtube la believer song podu") is recognised by rules.
+
+**Chromium browser.** The agent has a `browse` tool that loads any page in a full Chromium browser with ad and tracker blocking (30+ ad networks blocked). It returns page text, links and form fields directly, and is faster and more reliable than opening Chrome via AppleScript. The existing `web_read` and store-price tools continue to work alongside it.
+
+**Models.** *Settings → Agent* picks the planning model and the coding model, or leaves them on Automatic, which takes the best installed model (for example `qwen3:4b-instruct` for planning and `qwen2.5-coder:3b` for code). If NOVA's server uses a different folder from the Ollama app, *Settings → Models* offers to add the Ollama app's models without copying them (APFS clones).
+
+**Suggested for this Mac.** *Settings → Models* shows this Mac's chip, GPU cores, GPU memory budget and free disk, then suggests models by job (agent, coding, vision, reasoning, Tamil, and unrestricted), each marked *Runs well*, *Tight fit* or *Too large*, with Download. Suggestions scale from 8 GB to 64+ GB Macs — bigger machines see larger models as fitting.
+
+**Unrestricted models.** The suggestions include dolphin-phi, dolphin-mistral and dolphin-llama3 — models with fewer refusals for coding, creative and project work. They are legitimate open models from Ollama's library, not for malicious use.
+
+**Claude stays opt-in.** Local mode never suggests Claude unless *Suggest Claude when the local agent gets stuck* is on.
+
+**Passwords and credentials.** NOVA never sees passwords. When a password, OTP or card field is detected, a native macOS popup asks you to type it. NOVA fills the value directly from the popup into the field — it never touches a model, a log or saved history. If you cancel the popup, NOVA skips that step and continues. Secrets in the request text are still replaced with •••• before reaching any model.
+
+**Task queue.** The chat header's list button opens a queue: prompts run one after another through the normal chat path. Each can have a "done when" check that the local model verifies; a failed check is retried up to three times with feedback. The queue can repeat with a wait between rounds, for a set number of rounds or until **Stop**.
+
+Run `./scripts/test-planner.sh` for the planner and password checks.
+
 ## Local and Claude agents
 
 The chat header switches between **Local** and **Claude**. Local is the default and uses the downloaded Qwen3 model through Ollama. Claude uses your optional Claude Code sign-in. Both use NOVA's own Mac and browser tools, show actions in the chat, and use the same macOS permission grants. Choose **Primary · local** to use your configured primary model for a local task.

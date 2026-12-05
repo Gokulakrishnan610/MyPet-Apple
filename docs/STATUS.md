@@ -29,6 +29,9 @@ Code state as of 10 November 2026.
 | Reminders and calendar | No | Built |
 | Live Activity / ongoing notification | Not applicable | Verified with the test button |
 | Computer agent (automation) | Built | Controls Mac: built |
+| Task planner and skills (YouTube, store prices, web) | Built; tested with local models | Through the Mac |
+| Task queue with checks and repeat | Built; tested | No |
+| Mac-aware model suggestions | Built | No |
 | Web search for the phone | Built | Built |
 
 ## Computer connection (NovaLink)

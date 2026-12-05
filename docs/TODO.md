@@ -3,7 +3,7 @@
 Kept up to date so nothing is forgotten between tasks. The full feature status is in [STATUS.md](STATUS.md).
 Android and Windows items are in [MyPet-Cross/docs/TODO.md](https://github.com/Gokulakrishnan610/MyPet-Cross/blob/main/docs/TODO.md).
 
-Last updated: 6 December 2026.
+Last updated: 7 December 2026.
 
 ## Where the code lives
 
@@ -16,17 +16,26 @@ Last updated: 6 December 2026.
 
 The old single repo `Gokulakrishnan610/MyPet` was deleted on 1 December 2026.
 
-## In progress
+## Done recently
 
-### Mac agent upgrade (started 6 December 2026)
-- [ ] Plan the task first, then act step by step and check each step (observe, act, verify)
-- [ ] Split a request with several tasks into steps and run them in order
-- [ ] Reliable skills: play a song on YouTube in Chrome, search the web, look up a product price on Amazon and other shops
-- [ ] Use the bigger local models now in Ollama, including a coding model for coding tasks
-- [ ] Task queue: run prompts one after another, check each finished, optional repeat loop with a Stop button
-- [ ] Mac-aware model suggestions like LM Studio (this Mac's chip and memory, fits / tight / too big, download)
-- [ ] "Switch to Claude" suggestion only when a setting is on; local mode stays local
-- [ ] Agent never types passwords, even when given one in the request
+### Mac agent upgrade (6 December 2026)
+- [x] Plan the task first, then run it step by step
+- [x] Split a request with several tasks into steps and run them in order
+- [x] Skills: YouTube in Chrome, web answers, Google, Amazon and Flipkart prices
+- [x] Use the bigger local models, with a separate coding model
+- [x] Task queue with "done when" checks, retries and a repeat loop with Stop
+- [x] Mac-aware model suggestions (runs well / tight fit / too large, download)
+- [x] "Switch to Claude" only when the setting is on
+- [x] Never types passwords, codes or card details
+- [x] Quick vs extended planning (simple tasks fast, complex tasks deep with sub-steps)
+- [x] Password delegation popup (secure macOS dialog, user types, NOVA fills without seeing it)
+- [x] Full-Chromium browsing with ad/tracker blocking (`browse` tool)
+- [x] Uncensored model suggestions (dolphin-phi, dolphin-mistral, dolphin-llama3)
+- [x] Scaled model suggestions for 8 GB, 16 GB, 32 GB+ Macs
+- [x] More known sites and apps (Reddit, Stack Overflow, Figma, Canva, Notion, etc.)
+
+Still to check: YouTube inside a multi-step plan, Chrome fallback when Amazon rate-limits, the Ollama-app
+import button. The credential popup needs a real sign-in test. Amazon may rate-limit repeated price checks.
 
 ## Not finished
 

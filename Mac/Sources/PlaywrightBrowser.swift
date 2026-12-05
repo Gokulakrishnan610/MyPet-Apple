@@ -6,6 +6,19 @@ enum PlaywrightBrowser {
         var title: String
         var snippet: String?
         var excerpt: String?
+        var price: String?
+        var rating: String?
+        var store: String?
+        var text: String?
+        var links: [Link]?
+        var forms: [FormElement]?
+    }
+
+    struct Link: Codable { var text: String; var href: String }
+    struct FormElement: Codable {
+        var tag: String; var type: String; var name: String
+        var placeholder: String; var label: String
+        var isPassword: Bool?
     }
 
     private struct Response: Decodable {

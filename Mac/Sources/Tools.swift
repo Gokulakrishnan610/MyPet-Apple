@@ -34,6 +34,7 @@ enum NovaTools {
           search "query" [--browser Chrome|Safari] Google search in the browser.
           web_search "query"            Search public websites and return links and snippets. Use web_read to verify a source.
           web_read "https://…"          Read a public page in an isolated Playwright browser.
+          browse "https://…"            Load a page in a full Chromium browser with ad blocking. Returns page text, links and form fields. Good for reading complex pages, checking products, and interacting with sites.
           browser_tabs                  List tabs in Chrome (or --browser Safari).
           browser_text                  Visible text of the active tab.
           browser_js "code"             Run JavaScript in the active tab and return the result.
@@ -188,6 +189,7 @@ enum NovaTools {
             return ["scrolled": direction, "notches": notches]
         case "type":
             let text = try a.text(0, "text")
+            do { try refuseSecretEntry(text) } catch is CredentialHandled { return ["typed": 0, "credential_filled": true] }
             ToolInput.announce(ToolInput.pointer, "typing")
             try ToolInput.type(text)
             return ["typed": text.count]
@@ -198,6 +200,7 @@ enum NovaTools {
             return ["pressed": combo]
         case "paste":
             let text = try a.text(0, "text")
+            do { try refuseSecretEntry(text) } catch is CredentialHandled { return ["pasted": 0, "credential_filled": true] }
             setClipboard(text)
             ToolInput.announce(ToolInput.pointer, "paste")
             try ToolInput.key("cmd+v")
@@ -236,6 +239,16 @@ enum NovaTools {
                 ["url": result.url.absoluteString, "title": result.title,
                  "text": String((result.excerpt ?? result.snippet ?? "").prefix(380))]
             }]
+        case "browse":
+            let url = try a.text(0, "url")
+            let results = try PlaywrightBrowser.run("browse", value: url)
+            guard let page = results.first else { throw ToolInput.Failure("Could not load the page.") }
+            var out: [String: Any] = ["url": page.url.absoluteString, "title": page.title,
+                                       "text": String((page.text ?? "").prefix(8_000))]
+            if let links = page.links { out["links"] = links.prefix(15).map { ["text": $0.text, "href": $0.href] } }
+            if let forms = page.forms { out["forms"] = forms.map { ["tag": $0.tag, "type": $0.type, "name": $0.name,
+                                                                     "placeholder": $0.placeholder, "isPassword": $0.isPassword ?? false] as [String: Any] } }
+            return out
         case "browser_tabs":
             return ["tabs": try browserScript(a.flags["browser"], chrome: """
                 set out to ""
@@ -259,15 +272,36 @@ enum NovaTools {
                                         safari: "return (URL of front document) & \" | \" & (name of front document)")
             return ["page": url]
         case "browser_js":
-            return ["result": try browserJS(try a.text(0, "code"), browser: a.flags["browser"])]
+            let code = try a.text(0, "code")
+            if code.range(of: #"(?i)password|passwd|type\s*=\s*['"]?password|autocomplete\s*=\s*['"]?(current|new)-password|one-time-code|cc-number|cardnumber|cvc|cvv"#, options: .regularExpression) != nil,
+               code.range(of: #"(?i)\.value\s*=|setRangeText|execCommand|insertText|dispatchEvent|\.click\(|submit"#, options: .regularExpression) != nil {
+                throw ToolInput.Failure("NOVA does not fill or submit password, code or card fields. Ask the user to do that step.")
+            }
+            return ["result": try browserJS(code, browser: a.flags["browser"])]
         case "browser_text":
             return ["text": try browserJS("document.body?.innerText.slice(0, 12000) ?? ''", browser: a.flags["browser"])]
         case "browser_click":
             let selector = try jsString(try a.text(0, "selector"))
             return ["result": try browserJS("(()=>{const e=document.querySelector(\(selector));if(!e)return 'NOT_FOUND';e.scrollIntoView({block:'center'});e.click();return 'clicked'})()", browser: a.flags["browser"])]
         case "browser_fill":
-            let selector = try jsString(try a.text(0, "selector")), value = try jsString(try a.text(1, "text"))
-            return ["result": try browserJS("(()=>{const e=document.querySelector(\(selector));if(!e)return 'NOT_FOUND';e.focus();const d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value');if(d&&d.set)d.set.call(e,\(value));else e.value=\(value);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return 'filled'})()", browser: a.flags["browser"])]
+            let fillSelector = try a.text(0, "selector")
+            let fillText = try a.text(1, "text")
+            let textIsSecret = Credentials.containsSecret(fillText)
+            let selectorJS = try jsString(fillSelector)
+            // Check whether the target field is a credential field.
+            let fieldType = try browserJS("(()=>{const e=document.querySelector(\(selectorJS));if(!e)return 'NOT_FOUND';if(e.type==='password'||/password|one-time-code|cc-number|cc-csc/i.test(e.autocomplete||''))return 'SECRET_FIELD';return 'NORMAL'})()", browser: a.flags["browser"])
+            if fieldType == "NOT_FOUND" { return ["result": "NOT_FOUND"] }
+            var actualValue = fillText
+            if fieldType == "SECRET_FIELD" || textIsSecret {
+                // Ask the user to provide the credential through a native popup.
+                guard let userValue = askBrowserCredential(selector: fillSelector) else {
+                    return ["result": "SKIPPED", "note": "The user chose not to enter the credential."]
+                }
+                actualValue = userValue
+            }
+            let valueJS = try jsString(actualValue)
+            let result = try browserJS("(()=>{const e=document.querySelector(\(selectorJS));if(!e)return 'NOT_FOUND';e.focus();const d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value');if(d&&d.set)d.set.call(e,\(valueJS));else e.value=\(valueJS);e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return 'filled'})()", browser: a.flags["browser"])
+            return ["result": result, "credential_filled": fieldType == "SECRET_FIELD" || textIsSecret]
         case "clipboard_get":
             return ["text": NSPasteboard.general.string(forType: .string) ?? ""]
         case "clipboard_set":
@@ -421,6 +455,84 @@ enum NovaTools {
     private static func setClipboard(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
+    }
+
+    /// Checks whether typing this text would put a secret into a field. When it would, NOVA asks the user to type
+    /// it themselves via a native popup, and fills the value directly without it reaching any model, log or history.
+    /// Throws only when the user cancels.
+    static func refuseSecretEntry(_ text: String, checkFocus: Bool = true) throws {
+        let textIsSecret = Credentials.containsSecret(text) || text.range(of: #"^\s*(?:\d[ -]?){13,19}\s*$"#, options: .regularExpression) != nil
+
+        var fieldIsSecure = false
+        if checkFocus, AXIsProcessTrusted() {
+            let system = AXUIElementCreateSystemWide()
+            var focused: CFTypeRef?
+            if AXUIElementCopyAttributeValue(system, kAXFocusedUIElementAttribute as CFString, &focused) == .success,
+               let element = focused, CFGetTypeID(element) == AXUIElementGetTypeID() {
+                var subrole: CFTypeRef?
+                AXUIElementCopyAttributeValue(element as! AXUIElement, kAXSubroleAttribute as CFString, &subrole)
+                fieldIsSecure = (subrole as? String) == (kAXSecureTextFieldSubrole as String)
+            }
+        }
+
+        guard textIsSecret || fieldIsSecure else { return }
+
+        // Instead of refusing, ask the user to type the credential themselves.
+        guard let value = askCredential(fieldIsSecure: fieldIsSecure) else {
+            throw ToolInput.Failure("Skipped: the user chose not to enter the credential. Continue with the next step.")
+        }
+        // Type the user-provided value directly. It never touches a model, a log or saved history.
+        try ToolInput.type(value)
+        // Signal that typing was already handled so the caller doesn't type again.
+        throw CredentialHandled()
+    }
+
+    /// Sentinel error that means "the credential was already typed by the popup; skip the normal type call".
+    struct CredentialHandled: Error {}
+
+    /// Shows a native macOS popup asking the user to type a password, code or card number. The value is never logged.
+    @discardableResult
+    static func askCredential(fieldIsSecure: Bool, hint: String = "") -> String? {
+        let alert = NSAlert()
+        alert.messageText = "NOVA needs you to enter a credential"
+        alert.informativeText = fieldIsSecure
+            ? "A password or secure field is focused. Type the value below and NOVA will fill it. NOVA never sees, saves or sends this value."
+            : "This looks like a password, code or card number. Type it below so NOVA can fill it without seeing it.\(hint.isEmpty ? "" : "\n\(hint)")"
+        alert.alertStyle = .informational
+        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        field.placeholderString = "Password, code or card number"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Fill it")
+        alert.addButton(withTitle: "Skip this step")
+        alert.window.initialFirstResponder = field
+        let response = alert.runModal()
+        if response == .alertFirstButtonReturn {
+            let value = field.stringValue
+            field.stringValue = ""  // wipe from memory
+            return value.isEmpty ? nil : value
+        }
+        return nil
+    }
+
+    /// Like askCredential but returns the value as a string for browser_fill. Never logged.
+    static func askBrowserCredential(selector: String) -> String? {
+        let alert = NSAlert()
+        alert.messageText = "NOVA needs a credential for a web form"
+        alert.informativeText = "A password, code or card field needs to be filled. Type the value below. NOVA fills it directly in the browser — it never sees, saves or sends it."
+        alert.alertStyle = .informational
+        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        field.placeholderString = "Password, code or card number"
+        alert.accessoryView = field
+        alert.addButton(withTitle: "Fill it")
+        alert.addButton(withTitle: "Skip")
+        alert.window.initialFirstResponder = field
+        let response = alert.runModal()
+        if response == .alertFirstButtonReturn {
+            let value = field.stringValue
+            field.stringValue = ""
+            return value.isEmpty ? nil : value
+        }
+        return nil
     }
 
     private static func isSafari(_ browser: String?) -> Bool { browser?.lowercased().contains("safari") == true }

@@ -61,6 +61,40 @@ final class Assistant: ObservableObject {
     @Published var agentModel = AgentModel.sonnet {
         didSet { UserDefaults.standard.set(agentModel.rawValue, forKey: "agentModel") }
     }
+    /// Local model that plans and operates apps. Empty means "pick the best one installed".
+    @Published var localAgentModel = UserDefaults.standard.string(forKey: "localAgentModel") ?? "" {
+        didSet { UserDefaults.standard.set(localAgentModel, forKey: "localAgentModel") }
+    }
+    /// Local model for coding requests. Empty means "pick the best one installed".
+    @Published var codingModel = UserDefaults.standard.string(forKey: "codingModel") ?? "" {
+        didSet { UserDefaults.standard.set(codingModel, forKey: "codingModel") }
+    }
+    /// Off by default: Local mode never suggests sending a request to Claude unless the user turns this on.
+    @Published var suggestClaude = UserDefaults.standard.bool(forKey: "suggestClaude") {
+        didSet {
+            UserDefaults.standard.set(suggestClaude, forKey: "suggestClaude")
+            if !suggestClaude { webRetryPrompt = nil }
+        }
+    }
+
+    static let agentPreference = ["qwen3:4b-instruct", "qwen3:4b-instruct-2507-q4_K_M", "qwen2.5:3b", "llama3.2:3b", "phi4-mini",
+                                  "gemma3:4b", "qwen3:4b", "qwen2.5:7b", "qwen3:1.7b", "qwen2.5:1.5b"]
+    static let codingPreference = ["qwen2.5-coder:7b", "qwen2.5-coder:3b", "qwen2.5-coder:1.5b", "qwen3:4b-instruct",
+                                   "qwen2.5:3b", "deepseek-coder:1.3b", "qwen2.5:1.5b"]
+
+    /// The models a local request will use, given what is installed.
+    func resolvedModels() -> TaskRunner.Models {
+        let installed = Set(models.installedNames)
+        let configured = route == .primary ? primary : ModelConfig.current.secondary
+        func best(_ chosen: String, _ preference: [String], fallback: String) -> String {
+            if !chosen.isEmpty, chosen == AppleModel.id || installed.contains(chosen) { return chosen }
+            return preference.first(where: installed.contains) ?? fallback
+        }
+        let agent = best(localAgentModel, Self.agentPreference, fallback: configured)
+        // A chat model that was never downloaded should not stop the agent: answer with the planning model instead.
+        let chat = configured == AppleModel.id || installed.isEmpty || installed.contains(configured) ? configured : agent
+        return TaskRunner.Models(chat: chat, agent: agent, coding: best(codingModel, Self.codingPreference, fallback: agent))
+    }
     private var agentSession: String? {
         get { UserDefaults.standard.string(forKey: "agentSession") }
         set { UserDefaults.standard.set(newValue, forKey: "agentSession") }
@@ -73,6 +107,8 @@ final class Assistant: ObservableObject {
     private let wake = WakeListener()
     private let runtime = LocalRuntime()
     lazy var models = ModelManager(runtime: runtime)
+    lazy var queue = TaskQueue(assistant: self)
+    @Published var showQueue = false
     private var generation: Task<Void, Never>?
     private var dictation: Task<Void, Never>?
     private let folder = URL.applicationSupportDirectory.appending(path: "NOVA", directoryHint: .isDirectory)
@@ -201,8 +237,11 @@ final class Assistant: ObservableObject {
         runAgent(prompt)
     }
 
-    private func runAgent(_ prompt: String, researchQuery: String? = nil) {
+    private func runAgent(_ request: String, researchQuery: String? = nil) {
         let cloud = usesClaude
+        // Secrets never reach a model, Claude, or saved history. The local runner explains why it skipped them.
+        let hadSecret = Credentials.containsSecret(request)
+        let prompt = Credentials.redact(request)
         let localModel = route == .primary ? primary : ModelConfig.current.secondary
         let recent = cloud ? [] : contextHistory(budget: 1200, includeActions: false)
         let context = ([memory] + recent.map { "\($0.role): \($0.content)" }).joined(separator: "\n")
@@ -239,12 +278,13 @@ final class Assistant: ObservableObject {
         generation = Task {
             do {
                 if cloud {
+                    if hadSecret { handlers.text(Credentials.refusal) }
                     try await agent.run(prompt: prompt, session: agentSession, model: agentModel, handlers: handlers)
                 } else {
                     try FileManager.default.createDirectory(at: NovaTools.agentFolder, withIntermediateDirectories: true,
                                                             attributes: [.posixPermissions: 0o700])
                     try? FileManager.default.removeItem(at: NovaTools.stopFile)
-                    if let query = researchQuery ?? WebResearch.query(for: prompt) {
+                    if let query = researchQuery {
                         do { try await runtime.ensureRunning() } catch { try Task.checkCancellation() }
                         let outcome: WebResearch.Outcome
                         do {
@@ -258,10 +298,18 @@ final class Assistant: ObservableObject {
                         messages[index].content = outcome.text
                         messages[index].webSources = outcome.sources
                         messages[index].isPrivateResult = true
-                        if !outcome.verified { webRetryPrompt = prompt }
+                        if !outcome.verified && suggestClaude { webRetryPrompt = prompt }
                     } else {
                         try await runtime.ensureRunning()
-                        try await LocalAgent.run(prompt: prompt, model: localModel, context: context, handlers: handlers)
+                        if models.installedNames.isEmpty { await models.refresh() }
+                        let outcome = try await TaskRunner.run(prompt: request, models: resolvedModels(), context: context,
+                                                               memory: memory, handlers: handlers)
+                        try Task.checkCancellation()
+                        messages[index].content = outcome.text
+                        if !outcome.sources.isEmpty { messages[index].webSources = outcome.sources }
+                        // Results that read apps, pages or stores stay out of saved history; plain answers are kept.
+                        messages[index].isPrivateResult = outcome.usedTools
+                        if outcome.unverifiedWeb && suggestClaude { webRetryPrompt = prompt }
                     }
                 }
                 activity = "Ready"
@@ -274,7 +322,7 @@ final class Assistant: ObservableObject {
                     activity = "Stopped"
                 } else {
                     let message = error.localizedDescription
-                    self.error = cloud || message.localizedCaseInsensitiveContains("Claude")
+                    self.error = cloud || !suggestClaude || message.localizedCaseInsensitiveContains("Claude")
                         ? message : message + " You can switch to Claude to continue."
                 }
             }
@@ -447,6 +495,25 @@ final class Assistant: ObservableObject {
         voiceRequest = false
         setWakeEnabled(false)
         stopForegroundActivity()
+    }
+
+    /// Runs one request through the same path as Send and waits for it to finish. Used by the task queue.
+    func runQueued(_ prompt: String) async -> (ok: Bool, text: String) {
+        while busy || listening || transcribing {
+            do { try await Task.sleep(for: .milliseconds(400)) } catch { return (false, "Stopped.") }
+        }
+        error = nil
+        runAgent(prompt)
+        await generation?.value
+        let text = messages.last(where: { $0.role == "assistant" })?.content ?? ""
+        let ok = error == nil && !["Stopped", "Agent stopped"].contains(activity)
+        return (ok, text)
+    }
+
+    /// Stops the request in progress without turning off "Hey Nova".
+    func cancelGeneration() {
+        agent.cancel()
+        generation?.cancel()
     }
 
     private func stopForegroundActivity() {

@@ -15,6 +15,7 @@ final class ModelManager: ObservableObject {
         baseCatalog + customNames.filter { name in !baseCatalog.contains { $0.name == name } }.map { ($0, "Added by you") }
     }
     private var installed: [String: Int64] = [:]
+    var installedNames: [String] { Array(installed.keys).sorted() }
     private var facts: [String: (details: String, modified: String, digest: String)] = [:]
     private var pulls: [String: Task<Void, Never>] = [:]
     private var progress: [String: Double] = [:]
@@ -59,15 +60,92 @@ final class ModelManager: ObservableObject {
     /// A rough "will it run here" check, like LM Studio's badges. Unified memory on Apple Silicon is shared with the system.
     static func fit(bytes: Int64) -> (label: String, note: String) {
         guard RuntimeFiles.isLocalHost else { return ("Runs on the server", "Memory is the server’s, not this Mac’s") }
-        let ram = Double(ProcessInfo.processInfo.physicalMemory)
-        let need = Double(bytes) * 1.2 + 300_000_000
-        let note = "Needs about \(ByteCountFormatter.string(fromByteCount: Int64(need), countStyle: .memory)) of "
-            + ByteCountFormatter.string(fromByteCount: Int64(ram), countStyle: .memory) + " memory"
-        switch need / ram {
-        case ..<0.35: return ("Fits comfortably", note)
-        case ..<0.6: return ("Tight on this Mac", note)
-        default: return ("May not fit", note)
+        return MacHardware.current.fit(bytes)
+    }
+
+    // MARK: Suggestions for this Mac
+
+    struct Suggested: Identifiable {
+        var id: String { suggestion.name }
+        let suggestion: ModelSuggestion
+        let bytes: Int64?
+        let fit: (label: String, note: String)?
+        let installed: Bool
+        let best: Bool
+    }
+
+    /// Suggestions with this Mac's verdict. The best pick per category is the most capable model that fits comfortably.
+    var suggestions: [Suggested] {
+        let rows = ModelSuggestion.all.map { item -> (ModelSuggestion, Int64?, (label: String, note: String)?) in
+            let size = installed[item.name] ?? registrySizes[item.name]
+            return (item, size, size.map { MacHardware.current.fit($0) })
         }
+        return rows.map { item, size, fit in
+            let sameCategory = rows.filter { $0.0.category == item.category && $0.2?.label == "Fits comfortably" }
+            let best = sameCategory.max { ($0.1 ?? 0) < ($1.1 ?? 0) }?.0.name == item.name
+            return Suggested(suggestion: item, bytes: size, fit: fit, installed: installed[item.name] != nil, best: best)
+        }
+    }
+
+    // MARK: Models downloaded with the Ollama app
+
+    private static var ollamaAppStore: URL {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ollama/models")
+    }
+
+    /// Models in the Ollama app's own folder that NOVA's server cannot see yet.
+    var ollamaAppModels: [String] {
+        guard RuntimeFiles.isManaged, Self.ollamaAppStore.standardizedFileURL != RuntimeFiles.modelsDirectory.standardizedFileURL
+        else { return [] }
+        return Self.manifests(in: Self.ollamaAppStore).map(\.name).filter { installed[$0] == nil }.sorted()
+    }
+
+    private static func manifests(in store: URL) -> [(name: String, file: URL)] {
+        let root = store.appendingPathComponent("manifests/registry.ollama.ai")
+        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.isRegularFileKey]) else { return [] }
+        var found: [(String, URL)] = []
+        for case let file as URL in walker where (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true {
+            let parts = file.path.replacingOccurrences(of: root.path + "/", with: "").split(separator: "/").map(String.init)
+            guard parts.count == 3 else { continue }
+            let name = (parts[0] == "library" ? parts[1] : parts[0] + "/" + parts[1]) + ":" + parts[2]
+            found.append((name, file))
+        }
+        return found
+    }
+
+    /// Copies the Ollama app's models into NOVA's folder. On APFS the copies are clones, so they take no extra space.
+    func importOllamaAppModels() async -> String? {
+        let wanted = Set(ollamaAppModels)
+        guard !wanted.isEmpty else { return nil }
+        let source = Self.ollamaAppStore, target = RuntimeFiles.modelsDirectory
+        let manifests = Self.manifests(in: source).filter { wanted.contains($0.name) }
+        let problem: String? = await Task.detached {
+            let files = FileManager.default
+            do {
+                for manifest in manifests {
+                    let data = try Data(contentsOf: manifest.file)
+                    guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
+                    let layers = (json["layers"] as? [[String: Any]] ?? []) + [json["config"] as? [String: Any] ?? [:]]
+                    for digest in layers.compactMap({ $0["digest"] as? String }) {
+                        let blob = digest.replacingOccurrences(of: ":", with: "-")
+                        guard blob.range(of: #"^sha256-[0-9a-f]{64}$"#, options: .regularExpression) != nil else { continue }
+                        let to = target.appendingPathComponent("blobs/" + blob)
+                        if files.fileExists(atPath: to.path) { continue }
+                        try files.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+                        try files.copyItem(at: source.appendingPathComponent("blobs/" + blob), to: to)
+                    }
+                    let relative = manifest.file.path.replacingOccurrences(of: source.path + "/", with: "")
+                    let to = target.appendingPathComponent(relative)
+                    try files.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    if !files.fileExists(atPath: to.path) { try files.copyItem(at: manifest.file, to: to) }
+                }
+                return nil
+            } catch {
+                return "Could not add the Ollama app’s models: \(error.localizedDescription)"
+            }
+        }.value
+        await refresh()
+        return problem
     }
 
     private static func repoAndTag(_ name: String) -> (String, String) {
@@ -150,7 +228,7 @@ final class ModelManager: ObservableObject {
             facts = described
             notice = ""
             rebuild()
-            for item in catalog where found[item.name] == nil && registrySizes[item.name] == nil {
+            for item in catalog + ModelSuggestion.all.map({ ($0.name, "") }) where found[item.name] == nil && registrySizes[item.name] == nil {
                 if let size = await librarySize(item.name) { registrySizes[item.name] = size }
             }
             UserDefaults.standard.set(registrySizes, forKey: "registrySizes")
