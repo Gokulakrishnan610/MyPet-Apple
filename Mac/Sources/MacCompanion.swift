@@ -10,7 +10,7 @@ import SwiftUI
 final class MacCompanion: ObservableObject {
     @Published private(set) var pairingCode = ""
     @Published private(set) var status = "Sharing is off"
-    @Published private(set) var jobs: [NovaLink.Job] = []
+    @Published private(set) var jobs: [RovaLink.Job] = []
 
     var models: ModelManager?
     var automate: ((String, @escaping (String) -> Void) async throws -> Void)?
@@ -25,7 +25,7 @@ final class MacCompanion: ObservableObject {
 
     var pairingLink: String {
         guard !pairingCode.isEmpty else { return "" }
-        return NovaLink.pairingLink(code: pairingCode, name: Host.current().localizedName ?? "Mac NOVA",
+        return RovaLink.pairingLink(code: pairingCode, name: Host.current().localizedName ?? "Mac Rova",
                                     hosts: Self.localAddresses(), port: port?.rawValue)
     }
 
@@ -60,9 +60,9 @@ final class MacCompanion: ObservableObject {
     }
 
     private var listener: NWListener?
-    private var pairing: NovaLink.Pairing?
+    private var pairing: RovaLink.Pairing?
     private var connections: [UUID: NWConnection] = [:]
-    private var workers: [UUID: (action: NovaLink.Action, task: Task<Void, Never>)] = [:]
+    private var workers: [UUID: (action: RovaLink.Action, task: Task<Void, Never>)] = [:]
     private var preparing = false
     private var epoch = UUID()
     private var revision = 0
@@ -80,9 +80,9 @@ final class MacCompanion: ObservableObject {
             let identity = try await Task.detached { try Self.createIdentity() }.value
             try Task.checkCancellation()
             guard epoch == attempt else { return }
-            let pairing = NovaLink.Pairing(fingerprint: identity.fingerprint, token: Self.secret())
-            let server = try NWListener(using: NovaLink.parameters(identity: identity.value))
-            server.service = .init(name: Host.current().localizedName ?? "Mac NOVA", type: NovaLink.service)
+            let pairing = RovaLink.Pairing(fingerprint: identity.fingerprint, token: Self.secret())
+            let server = try NWListener(using: RovaLink.parameters(identity: identity.value))
+            server.service = .init(name: Host.current().localizedName ?? "Mac Rova", type: RovaLink.service)
             server.newConnectionHandler = { [weak self] connection in
                 Task { @MainActor in self?.accept(connection, token: pairing.token) ?? connection.cancel() }
             }
@@ -151,7 +151,7 @@ final class MacCompanion: ObservableObject {
                 connections[id] = nil
             }
             do {
-                let request = try await NovaLink.receive(NovaLink.Request.self, from: connection)
+                let request = try await RovaLink.receive(RovaLink.Request.self, from: connection)
                 guard pairing?.token == token,
                       request.token.count == token.count,
                       zip(request.token, token).reduce(UInt8(0), { $0 | ($1.0 ^ $1.1) }) == 0 else { return }
@@ -160,15 +160,15 @@ final class MacCompanion: ObservableObject {
                 reply.capabilities = capabilityList
                 revision += 1
                 reply.revision = revision
-                try await NovaLink.send(reply, on: connection)
+                try await RovaLink.send(reply, on: connection)
             } catch {
                 // A rejected or disconnected client has no effect on queued work.
             }
         }
     }
 
-    private func handle(_ request: NovaLink.Request) -> NovaLink.Reply {
-        guard request.version == NovaLink.version else { return .init(error: "Update NOVA on both devices.") }
+    private func handle(_ request: RovaLink.Request) -> RovaLink.Reply {
+        guard request.version == RovaLink.version else { return .init(error: "Update Rova on both devices.") }
         switch request.operation {
         case .status:
             break
@@ -195,7 +195,7 @@ final class MacCompanion: ObservableObject {
             default: break
             }
             Task { await models.refresh() }
-            var reply = NovaLink.Reply(jobs: jobs, models: models.entries, runtime: models.info)
+            var reply = RovaLink.Reply(jobs: jobs, models: models.entries, runtime: models.info)
             reply.error = problem
             return reply
         case .cancel:
@@ -209,11 +209,11 @@ final class MacCompanion: ObservableObject {
                   prompt.utf8.count <= (action == .search ? 450 : 4000) else {
                 return .init(error: "Enter a shorter request.")
             }
-            if action == .openApp, !NovaLink.supportedApps.contains(prompt) {
+            if action == .openApp, !RovaLink.supportedApps.contains(prompt) {
                 return .init(error: "Select a supported Mac app.")
             }
             if action == .automate, !allowControl {
-                return .init(jobs: jobs, error: "Turn on “Allow my iPhone to control this Mac” in NOVA’s Computer Connection window on the Mac.")
+                return .init(jobs: jobs, error: "Turn on “Allow my iPhone to control this Mac” in Rova’s Computer Connection window on the Mac.")
             }
             if !jobs.contains(where: { $0.id == id }) {
                 guard jobs.count < 12 else { return .init(error: "This session has 12 tasks. Start a new Mac session for more.") }
@@ -319,7 +319,7 @@ final class MacCompanion: ObservableObject {
                             self.update(job.id) { $0.result = String(($0.result + chunk).prefix(3000)) }
                         }
                     } else if job.action == .automate {
-                        guard let automate, allowControl else { throw NovaError("The Mac Agent is not allowed right now.") }
+                        guard let automate, allowControl else { throw RovaError("The Mac Agent is not allowed right now.") }
                         try await automate(job.prompt) { text in
                             guard self.pairing?.token == token else { return }
                             self.update(job.id) { $0.result = String(text.suffix(3500)) }
@@ -350,7 +350,7 @@ final class MacCompanion: ObservableObject {
         }
     }
 
-    private func update(_ id: UUID, _ change: (inout NovaLink.Job) -> Void) {
+    private func update(_ id: UUID, _ change: (inout RovaLink.Job) -> Void) {
         guard let index = jobs.firstIndex(where: { $0.id == id && $0.active }) else { return }
         change(&jobs[index])
     }
@@ -360,7 +360,7 @@ final class MacCompanion: ObservableObject {
     }
 
     nonisolated private static func createIdentity() throws -> (value: SecIdentity, fingerprint: Data) {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("nova-link-\(UUID())")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("rova-link-\(UUID())")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
                                                 attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -373,9 +373,9 @@ final class MacCompanion: ObservableObject {
             process.standardError = FileHandle.nullDevice
             try process.run()
             process.waitUntilExit()
-            guard process.terminationStatus == 0 else { throw NovaLink.LinkError.identity }
+            guard process.terminationStatus == 0 else { throw RovaLink.LinkError.identity }
         }
-        try openssl(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=NOVA Link",
+        try openssl(["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-subj", "/CN=Rova Link",
                      "-days", "1", "-keyout", "key.pem", "-outform", "DER", "-out", "cert.der"])
         try openssl(["rsa", "-in", "key.pem", "-outform", "DER", "-out", "key.der"])
         let certificateData = try Data(contentsOf: folder.appendingPathComponent("cert.der"))
@@ -383,7 +383,7 @@ final class MacCompanion: ObservableObject {
         let attributes = [kSecAttrKeyType: kSecAttrKeyTypeRSA, kSecAttrKeyClass: kSecAttrKeyClassPrivate] as CFDictionary
         guard let certificate = SecCertificateCreateWithData(nil, certificateData as CFData),
               let key = SecKeyCreateWithData(keyData as CFData, attributes, nil),
-              let identity = SecIdentityCreate(nil, certificate, key) else { throw NovaLink.LinkError.identity }
+              let identity = SecIdentityCreate(nil, certificate, key) else { throw RovaLink.LinkError.identity }
         return (identity, Data(SHA256.hash(data: certificateData)))
     }
 }
@@ -422,14 +422,14 @@ struct MacCompanionView: View {
                         Image(nsImage: image).interpolation(.none).resizable().scaledToFit()
                             .frame(width: 190, height: 190).padding(10).background(.white, in: RoundedRectangle(cornerRadius: 10))
                             .accessibilityLabel("Pairing QR code")
-                        Text("On your iPhone: NOVA → Computer Connection → Scan QR code")
+                        Text("On your iPhone: Rova → Computer Connection → Scan QR code")
                             .font(.caption).foregroundStyle(.secondary)
                     }.frame(maxWidth: .infinity)
                 }
                 Toggle("Allow my iPhone to control this Mac", isOn: $companion.allowControl)
                     .toggleStyle(.switch)
                 Text(companion.allowControl
-                     ? "The phone can now send tasks to NOVA’s Mac Agent, which can click, type and open apps. Sending or deleting still asks you first. Stop Sharing turns this off."
+                     ? "The phone can now send tasks to Rova’s Mac Agent, which can click, type and open apps. Sending or deleting still asks you first. Stop Sharing turns this off."
                      : "Off: the phone can chat and search, but cannot control this Mac.")
                     .font(.caption).foregroundStyle(companion.allowControl ? Color.orange : Color.secondary)
                 HStack {

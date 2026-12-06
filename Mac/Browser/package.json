@@ -1,5 +1,5 @@
 {
-  "name": "nova-browser-worker",
+  "name": "rova-browser-worker",
   "version": "1.0.0",
   "private": true,
   "dependencies": {

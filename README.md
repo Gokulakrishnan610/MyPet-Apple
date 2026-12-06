@@ -1,7 +1,7 @@
 <div align="center">
-  <img src="docs/images/icon.png" alt="NOVA icon" width="150" />
+  <img src="docs/images/icon.png" alt="Rova icon" width="150" />
 
-  # ✨ NOVA
+  # ✨ Rova
 
   ### A local-first personal agent for Mac and iPhone, with a desktop pet
   *Plans like an agent. Runs on your own machine. Asks before it acts.*
@@ -18,7 +18,12 @@
 
 **Mac:** working beta · **iPhone:** beta · [Full status](docs/STATUS.md) · [Android and Windows](https://github.com/Gokulakrishnan610/MyPet-Cross)
 
+
 </div>
+
+> **🏷️ Formerly NOVA.** This project was called **NOVA** until December 2026. Several other apps and AI assistants already use that name, so it was renamed **Rova**, from *rover*: the explorer that goes out and does the work for you. Commits before the rename, and the plan documents in [`docs/plans`](docs/plans), still say NOVA. They are the same project.
+>
+> **Coming from a NOVA build?** On the first launch, Rova moves your settings, data folder and saved API keys over by itself. macOS treats Rova as a new app, so grant Microphone, Screen Recording and Accessibility once more, and delete the old `NOVA.app`. On iPhone, Rova installs as a new app beside the old one. The wake word is now **“Hey Rova”**.
 
 ---
 
@@ -43,7 +48,7 @@
 8. [🗂 Memory, Skills & MCP](#-memory-skills--mcp)
 9. [🌐 Web, Browser & News](#-web-browser--news)
 10. [🎙 Voice](#-voice)
-11. [📱 iPhone App & NovaLink](#-iphone-app--novalink)
+11. [📱 iPhone App & RovaLink](#-iphone-app--rovalink)
 12. [🔐 Security, Privacy & Approval Model](#-security-privacy--approval-model)
 13. [📈 Key Interaction Flows](#-key-interaction-flows)
 14. [🎨 UI/UX Design System](#-uiux-design-system)
@@ -59,17 +64,17 @@
 
 ## 🌟 Executive Summary
 
-**NOVA** is a personal assistant that lives in the Mac menu bar with an animated companion (Ember the sunset cat or Pip the cloud dragon). It turns a plain request such as *"look up the latest Chennai metro news, check the price of AirPods Pro on Amazon, and remind me to call amma at 6:30 pm"* into a plan, runs each step with the most reliable tool for the job, checks the result, and reports back. The models run on your own Mac, through Ollama or Apple's built-in Foundation Model. No cloud account is needed.
+**Rova** is a personal assistant that lives in the Mac menu bar with an animated companion (Ember the sunset cat or Pip the cloud dragon). It turns a plain request such as *"look up the latest Chennai metro news, check the price of AirPods Pro on Amazon, and remind me to call amma at 6:30 pm"* into a plan, runs each step with the most reliable tool for the job, checks the result, and reports back. The models run on your own Mac, through Ollama or Apple's built-in Foundation Model. No cloud account is needed.
 
-NOVA is built on three pillars:
+Rova is built on three pillars:
 
-- **Local-first intelligence.** Planning, chat, coding, vision and speech run on the Mac. NOVA reads the Mac's GPU memory budget and picks models that fit, from 8 GB laptops up to 64 GB workstations. Claude, Groq and OpenRouter are optional and stay off unless you choose them.
+- **Local-first intelligence.** Planning, chat, coding, vision and speech run on the Mac. Rova reads the Mac's GPU memory budget and picks models that fit, from 8 GB laptops up to 64 GB workstations. Claude, Groq and OpenRouter are optional and stay off unless you choose them.
 - **A real agent, not a chat box.** A planner splits work into steps. Built-in skills handle common jobs instantly. Independent lookups run as parallel sub-agents. A step-by-step computer agent operates any app, and a reviewer checks the result and keeps short lessons for next time. Files, Terminal, MCP servers, memory, schedules and your own skills are all available to it.
-- **Human in control.** Anything that sends, deletes, buys, runs a command or changes a file shows an Allow/Deny dialog first. NOVA never sees your passwords: a secure macOS popup lets you type them, and NOVA fills the field without reading the value.
+- **Human in control.** Anything that sends, deletes, buys, runs a command or changes a file shows an Allow/Deny dialog first. Rova never sees your passwords: a secure macOS popup lets you type them, and Rova fills the field without reading the value.
 
-The iPhone app runs on its own with Apple's on-device model, and doubles as a remote for the Mac over an end-to-end encrypted, certificate-pinned local link called **NovaLink**.
+The iPhone app runs on its own with Apple's on-device model, and doubles as a remote for the Mac over an end-to-end encrypted, certificate-pinned local link called **RovaLink**.
 
-<p align="center"><img src="docs/images/mac-chat.png" width="420" alt="NOVA planning one request into three steps: Chennai metro news, AirPods Pro price on Amazon, and a reminder"><br>
+<p align="center"><img src="docs/images/mac-chat.png" width="420" alt="Rova planning one request into three steps: Chennai metro news, AirPods Pro price on Amazon, and a reminder"><br>
 <sub>One request, three steps: news headlines, an Amazon price check and a reminder that syncs to the iPhone.</sub></p>
 
 > **Version:** 0.2.0 · **Codebase:** about 12,400 lines of Swift for the Mac and shared code, about 1,900 for iPhone, plus a 320-line Playwright worker.
@@ -89,10 +94,10 @@ The iPhone app runs on its own with Apple's on-device model, and doubles as a re
 | MCP client | JSON-RPC over stdio, standard `mcpServers` config | Any MCP server; six one-click presets |
 | Memory | `MEMORY.md` facts plus daily logs | Local only; secrets refused |
 | User skills | Folders with a `SKILL.md` file | Matched to requests automatically |
-| Schedules and alerts | Reminders, repeating requests, price and page watches | Checked every 15 seconds while NOVA runs |
+| Schedules and alerts | Reminders, repeating requests, price and page watches | Checked every 15 seconds while Rova runs |
 | Calendar and Reminders | EventKit | Reminders sync to iPhone through iCloud |
 | Everyday helpers | Briefing, clipboard actions, screen help, documents, clean-up | See [section 7](#️-everyday-helpers) |
-| Voice | whisper.cpp dictation, "Hey Nova" sessions, spoken replies | English and Tamil |
+| Voice | whisper.cpp dictation, "Hey Rova" sessions, spoken replies | English and Tamil |
 | Credentials | Secure popup, values never reach a model | Passwords, one-time codes, card numbers |
 | Phone link | TLS 1.3, pinned certificate, 256-bit secret | Same Wi-Fi; one-hour sessions |
 
@@ -100,7 +105,7 @@ The iPhone app runs on its own with Apple's on-device model, and doubles as a re
 
 ## 🏗 System Architecture
 
-NOVA is a single native macOS app (AppKit shell, SwiftUI views) that owns a private Ollama server and starts helper processes only when it needs them. The agent is split into a **planner**, a **runner** and a **tool layer**, so each piece can be tested on its own and swapped without touching the others.
+Rova is a single native macOS app (AppKit shell, SwiftUI views) that owns a private Ollama server and starts helper processes only when it needs them. The agent is split into a **planner**, a **runner** and a **tool layer**, so each piece can be tested on its own and swapped without touching the others.
 
 ```mermaid
 graph TD
@@ -135,7 +140,7 @@ graph TD
         Servers[MCP server processes]
     end
 
-    Phone[iPhone app] <-->|NovaLink: TLS 1.3, pinned| Assistant
+    Phone[iPhone app] <-->|RovaLink: TLS 1.3, pinned| Assistant
     Chat --> Assistant
     Settings --> Assistant
     Queue --> Assistant
@@ -162,20 +167,20 @@ graph TD
 | **Assistant core** | `Assistant` (state, model choice, voice, scheduler, phone jobs), `TaskQueue` |
 | **Planning** | `TaskPlanner` (split, classify, model plans), `Credentials` (secret detection and redaction) |
 | **Execution** | `TaskRunner` (step dispatch, parallel batches, reviewer, resume), `LocalAgent` (decision loop) |
-| **Tools** | `NovaTools` (`Tools.swift`, `PowerTools.swift`), `ToolInput`, `Everyday`, `MCPClient`, `WebResearch`, `YouTubePlayback`, `GmailInbox` |
+| **Tools** | `RovaTools` (`Tools.swift`, `PowerTools.swift`), `ToolInput`, `Everyday`, `MCPClient`, `WebResearch`, `YouTubePlayback`, `GmailInbox` |
 | **Models** | `ModelClient`, `ModelManager`, `MacHardware`, `AppleModel`, `LocalRuntime` |
-| **Devices** | `MacCompanion` (NovaLink server), `Voice`, `WakeListener`, `Hotkey`, `AgentCursor` |
+| **Devices** | `MacCompanion` (RovaLink server), `Voice`, `WakeListener`, `Hotkey`, `AgentCursor` |
 | **OS** | Accessibility, Vision, ScreenCaptureKit, EventKit, PDFKit, Metal, Network, Carbon hot keys |
 
 ### 3.2 Process Model
 
 | Process | Started by | Lifetime | Purpose |
 |---|---|---|---|
-| `NOVA` | You | Always | UI, agent, scheduler, NovaLink server |
-| `ollama serve` (port 11435) | NOVA | While NOVA runs | Local models; NOVA's own folder, separate from the Ollama app |
+| `Rova` | You | Always | UI, agent, scheduler, RovaLink server |
+| `ollama serve` (port 11435) | Rova | While Rova runs | Local models; Rova's own folder, separate from the Ollama app |
 | `node worker.cjs` | Web steps | One request | Headless Chromium for search, reading, browsing and store prices |
 | `whisper-cli` | Dictation, wake word | One clip | Speech to text on device |
-| MCP servers | First MCP call | Until NOVA quits | Third-party tools over stdio |
+| MCP servers | First MCP call | Until Rova quits | Third-party tools over stdio |
 | `zsh -lc` | `shell` tool | One command, max 120 s | Terminal commands after approval |
 | `osascript` | Approvals, Chrome, Reminders | One call | Native Allow/Deny dialogs and app scripting |
 
@@ -249,8 +254,8 @@ When a request matches one of your own skills, the planner hands the skill's ste
 - **Sub-agents.** Consecutive independent steps (web answers and store prices) run side by side, each with its own browser. On an 8 GB Mac they run one at a time, because two Chrome instances made store pages time out.
 - **Reviewer.** After a multi-step request, one structured call returns `{complete, missing, lesson}`. If nothing failed and a part was missed, one extra step runs. Lessons go to `memory/lessons.md` and the newest few join later prompts.
 - **Failure handling.** In multi-step plans a failed step is reported and the plan continues. Extended plans with failures end with a short summary of what worked.
-- **Resume.** After each step the plan, finished steps and partial answer are written to `agent/unfinished.json`. If NOVA quits or crashes, the next launch says so, and "resume" continues from the next unfinished step.
-- **Learning from use.** Requests are normalised and counted. On the third similar success NOVA suggests "save that as a skill", which writes a `SKILL.md` with the steps that worked.
+- **Resume.** After each step the plan, finished steps and partial answer are written to `agent/unfinished.json`. If Rova quits or crashes, the next launch says so, and "resume" continues from the next unfinished step.
+- **Learning from use.** Requests are normalised and counted. On the third similar success Rova suggests "save that as a skill", which writes a `SKILL.md` with the steps that worked.
 
 ### 4.4 The Computer Agent Loop
 
@@ -272,13 +277,13 @@ When a request matches one of your own skills, the planner hands the skill's ste
 
 ### 4.5 Declined-Reply Retry
 
-If a chat or coding answer only declines an ordinary request ("I'm sorry, but I can't…", or "I understand… however, I must…"), NOVA asks a second installed model with a direct-answer instruction and the request alone. *Settings → Agent → If a reply is declined* chooses the model; Automatic uses an installed Dolphin model (`dolphin-phi:2.7b` or `dolphin3:8b`).
+If a chat or coding answer only declines an ordinary request ("I'm sorry, but I can't…", or "I understand… however, I must…"), Rova asks a second installed model with a direct-answer instruction and the request alone. *Settings → Agent → If a reply is declined* chooses the model; Automatic uses an installed Dolphin model (`dolphin-phi:2.7b` or `dolphin3:8b`).
 
 ---
 
 ## 🧰 Tool Layer
 
-Every tool is also available from the command line: `NOVA.app/Contents/MacOS/NOVA tool <name> [args]` prints JSON.
+Every tool is also available from the command line: `Rova.app/Contents/MacOS/Rova tool <name> [args]` prints JSON.
 
 | Group | Tools | Approval |
 |---|---|---|
@@ -301,7 +306,7 @@ File tools refuse key, password and cookie stores (`~/.ssh`, Keychains, `~/.gnup
 
 ## ⚙️ Models, Hardware & Adaptivity
 
-NOVA reads the chip, GPU cores and **Metal's `recommendedMaxWorkingSetSize`**, which is the memory macOS lets the GPU use (about 5.3 GB on an 8 GB M2), rather than total RAM.
+Rova reads the chip, GPU cores and **Metal's `recommendedMaxWorkingSetSize`**, which is the memory macOS lets the GPU use (about 5.3 GB on an 8 GB M2), rather than total RAM.
 
 ```
 needed = model size × 1.15 + 550 MB        (weights + context + runtime)
@@ -337,28 +342,28 @@ needed / GPU budget  < 0.60  → Runs well
 
 | Feature | Say or do | Design notes |
 |---|---|---|
-| **Morning briefing** | "morning briefing", "good morning", or a daily time | Weather (Open-Meteo), today's events and reminders due, NOVA's jobs today, three headlines per topic, optional Gmail |
+| **Morning briefing** | "morning briefing", "good morning", or a daily time | Weather (Open-Meteo), today's events and reminders due, Rova's jobs today, three headlines per topic, optional Gmail |
 | **Calendar** | "what's on my calendar tomorrow?", "add a meeting called design review on friday at 3pm" | EventKit; understands "in 2 hours", "at 6pm", "tomorrow at 9am", weekdays |
 | **Reminders** | "remind me to call amma at 6:30 pm" | Saved to Apple Reminders, so it alerts on the Mac and the iPhone; iPhone reminders show in the briefing |
 | **Watch and alert** | "tell me when airpods pro drop below 20k on flipkart", "tell me when example.com changes" | Prices: lowest non-sponsored result, stops after the alert. Pages: changes over 2% in text length, to ignore tiny churn |
 | **Clipboard actions** | Copy, then "translate this to tamil", "summarise this", "fix this code", "reply to this" | History of 25 items kept in memory only; concealed and secret-looking text skipped; results copied back |
-| **Screen help** | ⌥⇧Space, "what's on my screen?", "explain this error" | Captures only the front non-NOVA window, reads it with Vision, uses the coding model for errors |
+| **Screen help** | ⌥⇧Space, "what's on my screen?", "explain this error" | Captures only the front non-Rova window, reads it with Vision, uses the coding model for errors |
 | **Documents** | Paperclip a PDF, Word or text file, or "summarise ~/Documents/report.pdf" | PDFKit and `textutil`; 1,500-character chunks with 300 overlap, ranked by term matches, answers cite the file |
 | **Project mode** | Pick a folder, then "run the tests", "fix the failing test" | Commands run there; detects Swift, npm/pnpm/yarn/bun, Cargo, Go, pytest, Gradle, Make and `scripts/test*.sh` |
 | **Downloads clean-up** | "clean up my downloads", "undo the clean-up" | Files older than 14 days (adjustable) sorted into nine type folders after one approval; manifest for undo; nothing deleted |
 | **Weekly summary** | "weekly summary" | Requests by day and kind from the daily logs |
-| **Services menu** | Select text or a file → Services → Ask NOVA | Text is quoted into the chat; files become attachments |
+| **Services menu** | Select text or a file → Services → Ask Rova | Text is quoted into the chat; files become attachments |
 | **Pet moods** | — | Celebrates finished tasks, worried for 8 s after an error, dozes after 5 idle minutes |
 
 ---
 
 ## 🗂 Memory, Skills & MCP
 
-Everything NOVA keeps lives in one folder, readable only by you:
+Everything Rova keeps lives in one folder, readable only by you:
 
 ```
-~/Library/Application Support/NOVA/
-├── MEMORY.md                 facts you asked NOVA to remember
+~/Library/Application Support/Rova/
+├── MEMORY.md                 facts you asked Rova to remember
 ├── memory/
 │   ├── 2026-12-06.md         one line per finished request
 │   ├── lessons.md            reviewer tips
@@ -415,7 +420,7 @@ The Playwright worker (`Browser/worker.cjs`) uses an installed Chrome in headles
 | `browse` | Full Chromium with JavaScript: page text, up to 40 links and form fields (password fields flagged) |
 | `shop` | Product title, price, rating and sponsored flag from Amazon (.in, .com, .co.uk) and Flipkart |
 
-Ad and tracker hosts (DoubleClick, Google Ads and Analytics, Facebook, Amazon Ads, Criteo, Taboola, Outbrain and more) are blocked at the network level. Reads during a store's re-render are retried. If a store limits visits, NOVA opens the results in your own Chrome instead of failing.
+Ad and tracker hosts (DoubleClick, Google Ads and Analytics, Facebook, Amazon Ads, Criteo, Taboola, Outbrain and more) are blocked at the network level. Reads during a store's re-render are retried. If a store limits visits, Rova opens the results in your own Chrome instead of failing.
 
 **News** questions read dated headlines from Google News RSS for your region (only the search words are sent) and answer in short bullets with sources. Other web answers must quote a source before they are shown as verified.
 
@@ -424,28 +429,28 @@ Ad and tracker hosts (DoubleClick, Google Ads and Analytics, Facebook, Amazon Ad
 ## 🎙 Voice
 
 - **Dictation.** whisper.cpp with a quantised base model, on device, in English or Tamil.
-- **"Hey Nova" sessions.** After the wake phrase NOVA keeps listening for follow-ups without the wake word, pauses while it works or speaks, and ends on a closing phrase or after two quiet minutes.
+- **"Hey Rova" sessions.** A soft chime (a tap on iPhone) means Rova heard you. After that it keeps listening for follow-ups without the wake word, pauses while it works or speaks, and ends on "stop listening" or after two quiet minutes. The speech engine is steered towards the name, and the ways it tends to write it ("He Rova", "Hey Rover", "Herova", "Here over") all count. Silence is judged against the room's own background level, so a fan or traffic doesn't stop Rova hearing the end of a request.
 - **Spoken replies.** Voice requests are answered aloud in English or Tamil.
 
 ---
 
-## 📱 iPhone App & NovaLink
+## 📱 iPhone App & RovaLink
 
 | Area | What it does |
 |---|---|
 | On-device chat | Apple's model, streaming replies, creativity setting and local memory |
 | Actions | Alarms and timers (AlarmKit), reminders, calendar events, schedule check |
-| Input and output | Dictation, text from photos, read-aloud with a choice of voice, "Hey Nova" |
+| Input and output | Dictation, text from photos, read-aloud with a choice of voice, "Hey Rova" |
 | History | Kept for 1, 3, 7 or 30 days, forever, or not at all |
 | Live Activity | Dynamic Island and Lock Screen status with a Stop button |
 | Mac remote | Mac chat, web search, the Mac agent with live steps, live screen, tasks, model management |
 
-**NovaLink** connects the phone to the Mac on the same Wi-Fi:
+**RovaLink** connects the phone to the Mac on the same Wi-Fi:
 
 ```mermaid
 sequenceDiagram
     participant P as iPhone
-    participant M as Mac NOVA
+    participant M as Mac Rova
     M->>M: Start Sharing: new certificate + 256-bit secret
     M-->>P: QR code (address, certificate fingerprint, secret)
     P->>M: TLS 1.3, trusting only the pinned certificate
@@ -454,7 +459,7 @@ sequenceDiagram
     Note over P,M: Remote control is off until enabled on the Mac, for one session
 ```
 
-Operations: `status`, `submit`, `cancel`, `snapshot`, `models`, `pullModel`, `cancelModel`, `deleteModel`, `clearJobs`, `removeJob`. A session lasts one hour, and stopping sharing invalidates the code. The protocol is documented in [MyPet-Cross/Protocol](https://github.com/Gokulakrishnan610/MyPet-Cross/blob/main/Protocol/NOVALINK.md) for Android and Windows clients.
+Operations: `status`, `submit`, `cancel`, `snapshot`, `models`, `pullModel`, `cancelModel`, `deleteModel`, `clearJobs`, `removeJob`. A session lasts one hour, and stopping sharing invalidates the code. The protocol is documented in [MyPet-Cross/Protocol](https://github.com/Gokulakrishnan610/MyPet-Cross/blob/main/Protocol/ROVALINK.md) for Android and Windows clients.
 
 ---
 
@@ -462,7 +467,7 @@ Operations: `status`, `submit`, `cancel`, `snapshot`, `models`, `pullModel`, `ca
 
 | Concern | Protection |
 |---|---|
-| Passwords and codes | Detected in requests and replaced with •••• before any model, log or history sees them. When a secure field needs one, a native popup takes it and NOVA types it directly |
+| Passwords and codes | Detected in requests and replaced with •••• before any model, log or history sees them. When a secure field needs one, a native popup takes it and Rova types it directly |
 | Outward actions | Send, publish, delete, buy, run, write and AppleScript always show Allow/Deny with the exact content |
 | Prompt injection | Page text, files, tool and MCP results are labelled untrusted; the planner and agent act only on your request |
 | Sensitive files | Key, password and cookie stores are blocked for file tools and Spotlight results |
@@ -500,9 +505,9 @@ sequenceDiagram
     R-->>U: answer with sources, pet celebrates
 ```
 
-### 13.2 Signing in without NOVA seeing the password
+### 13.2 Signing in without Rova seeing the password
 
-| Step | NOVA | You |
+| Step | Rova | You |
 |---|---|---|
 | 1 | Agent focuses a password field and calls `type` | — |
 | 2 | Detects a secure field and shows a native popup | — |
@@ -529,7 +534,7 @@ sequenceDiagram
 
 **Screens:** chat, settings, task queue (done-when checks, retries, repeat rounds), Automation Studio, Computer Connection, first-run setup (recommended models, permissions, test question).
 
-**Shortcuts:** ⌥Space opens NOVA · ⌥⇧Space explains the front window · ⌘Return sends · Services → Ask NOVA from any app.
+**Shortcuts:** ⌥Space opens Rova · ⌥⇧Space explains the front window · ⌘Return sends · Services → Ask Rova from any app.
 
 <table>
   <tr>
@@ -595,11 +600,13 @@ More notes on answer quality and first-reply time: [Mac/BENCHMARK.md](Mac/BENCHM
 git clone https://github.com/Gokulakrishnan610/MyPet-Apple.git
 cd MyPet-Apple/Mac
 ./scripts/build.sh                 # optimised build, signed
-./scripts/setup-voice.sh           # optional: whisper.cpp for dictation and "Hey Nova"
-open build/NOVA.app
+./scripts/make-dmg.sh              # build/Rova.dmg: drag Rova to Applications, nothing else to install
+open build/Rova.app
 ```
 
-`build.sh` signs with your Apple Development or Developer ID certificate when one is in the keychain (or `NOVA_SIGN_IDENTITY`). A stable identity matters: macOS ties Screen Recording and Accessibility to it, so permissions survive rebuilds. With ad-hoc signing they must be allowed again after every build.
+`build.sh` puts everything Rova needs inside the app: the whisper.cpp speech engine and its model (built by `setup-voice.sh` the first time), the Ollama model server, and Node.js for the browser helper. So a copy installed from the DMG dictates, chats and browses with no setup; models are downloaded in the app on first launch. The build Mac needs Ollama, Node.js and CMake installed once.
+
+`build.sh` signs with your Apple Development or Developer ID certificate when one is in the keychain (or `ROVA_SIGN_IDENTITY`). A stable identity matters: macOS ties Screen Recording and Accessibility to it, so permissions survive rebuilds. With ad-hoc signing they must be allowed again after every build.
 
 On first launch the setup recommends models for your Mac, asks for permissions and runs a test question.
 
@@ -607,7 +614,7 @@ On first launch the setup recommends models for your Mac, asks for permissions a
 
 ```bash
 bash Mac/scripts/test-planner.sh     # planner rules, time parsing, watches, clean-up, undo, secrets, skills
-bash Mac/scripts/test-companion.sh   # NovaLink pinning, tokens, queueing, cancellation, privacy, agent gating
+bash Mac/scripts/test-companion.sh   # RovaLink pinning, tokens, queueing, cancellation, privacy, agent gating
 ```
 
 ### 16.4 Permissions reference
@@ -615,16 +622,16 @@ bash Mac/scripts/test-companion.sh   # NovaLink pinning, tokens, queueing, cance
 | Permission | Why | Notes |
 |---|---|---|
 | Accessibility | Clicks, typing, reading controls | Applies immediately |
-| Screen Recording | Screenshots, OCR, screen help, phone live view | macOS applies it after NOVA restarts; Settings has **Restart NOVA** and **Reset NOVA's entry** |
+| Screen Recording | Screenshots, OCR, screen help, phone live view | macOS applies it after Rova restarts; Settings has **Restart Rova** and **Reset Rova's entry** |
 | Calendars, Reminders | Briefing, events, iPhone reminder sync | Asked on first use |
-| Microphone | Dictation and "Hey Nova" | Asked on first use |
+| Microphone | Dictation and "Hey Rova" | Asked on first use |
 | Automation | Chrome, Mail, Messages, Reminders, System Events | Asked per app |
 | Local Network | iPhone pairing | Asked when sharing starts |
 
 ### 16.5 Pairing a phone
 
 1. Put the phone and the Mac on the same Wi-Fi.
-2. On the Mac: **NOVA → Computer Connection → Start Sharing**.
+2. On the Mac: **Rova → Computer Connection → Start Sharing**.
 3. On the phone: **Computer Connection → Scan QR code**.
 4. Optional: **Share Screen or Window**, and **Allow my iPhone to control this Mac** for one session.
 
@@ -651,7 +658,7 @@ bash Mac/scripts/test-companion.sh   # NovaLink pinning, tokens, queueing, cance
 | `ModelClient.swift` · `ModelManager.swift` · `MacHardware.swift` | 702 | Model calls, downloads, fit checks, suggestions, adaptive context |
 | `ToolInput.swift` · `AgentCursor.swift` | 484 | Screen capture, OCR, Accessibility, input events, visible cursor |
 | `Voice.swift` · `WakeListener.swift` | 321 | Dictation, speech, wake-word sessions |
-| `MacCompanion.swift` · `CompanionWindowPicker.swift` | 543 | NovaLink server, pairing, live screen |
+| `MacCompanion.swift` · `CompanionWindowPicker.swift` | 543 | RovaLink server, pairing, live screen |
 | `TaskQueue.swift` | 221 | Queue with done-when checks and repeat rounds |
 | `Automation*.swift` · `BrowserCheck.swift` · `CodingView.swift` · `BrowserView.swift` | 902 | Automation Studio |
 | `DesktopPet.swift` · `Hotkey.swift` · `QuickAction.swift` · `YouTubePlayback.swift` · `GmailInbox.swift` | 599 | Pet panel, shortcuts, instant commands, YouTube, Gmail |
@@ -662,19 +669,19 @@ bash Mac/scripts/test-companion.sh   # NovaLink pinning, tokens, queueing, cance
 | File | Lines | Responsibility |
 |---|---:|---|
 | `Shared/Pet.swift` | 266 | Pet drawing and moods for both apps |
-| `Shared/NovaLink.swift` | 209 | Protocol types and pairing |
-| `Shared/AppleModel.swift` · `WakePhrase.swift` · `NovaActivity.swift` | 148 | Apple model wrapper, wake phrases, Live Activity types |
-| `iOS/App/NovaPhone.swift` | 698 | iPhone chat, settings, history |
-| `iOS/App/ComputerConnection.swift` | 606 | Mac remote over NovaLink |
+| `Shared/RovaLink.swift` | 209 | Protocol types and pairing |
+| `Shared/AppleModel.swift` · `WakePhrase.swift` · `RovaActivity.swift` | 148 | Apple model wrapper, wake phrases, Live Activity types |
+| `iOS/App/RovaPhone.swift` | 698 | iPhone chat, settings, history |
+| `iOS/App/ComputerConnection.swift` | 606 | Mac remote over RovaLink |
 | `iOS/App/PhoneVoice.swift` · `PhoneTools.swift` · `PhoneLive.swift` | 579 | Voice, alarms and reminders, Live Activity control |
 
 ---
 
 ## ⚠️ Known Limitations
 
-- Scheduled jobs and watches run only while NOVA is open.
+- Scheduled jobs and watches run only while Rova is open.
 - Small models (3–4B) sometimes need a second try on long app-control tasks; bigger models plan better.
-- Stores can limit automated price checks; NOVA then opens the results in your Chrome.
+- Stores can limit automated price checks; Rova then opens the results in your Chrome.
 - Apple's model does not support Tamil, so Tamil uses a separate Gemma model.
 - Not yet verified on real use: Calendar and Reminders in the running app, screen help, the Services menu, price-watch alerts, the first-run model download.
 - iOS limits: the pet cannot float over other apps, other apps cannot be controlled, and Clock alarms cannot be listed.
@@ -685,7 +692,7 @@ bash Mac/scripts/test-companion.sh   # NovaLink pinning, tokens, queueing, cance
 ## 🗺 Roadmap
 
 - **Windows and Android:** bring the planner, everyday helpers and tool layer to [MyPet-Cross](https://github.com/Gokulakrishnan610/MyPet-Cross).
-- **iPhone:** downloadable models, better "Hey Nova", shortcuts and widgets, and the everyday helpers that fit iOS.
+- **iPhone:** downloadable models, better "Hey Rova", shortcuts and widgets, and the everyday helpers that fit iOS.
 - **Mac:** approval list for paired devices, pairing that survives restarts, background jobs without the app open, a built-in model engine, notarised releases.
 
 ---

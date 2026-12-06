@@ -105,7 +105,7 @@ enum PlannerChecks {
         if !skillOK { failures += 1 }
         print(skillOK ? "ok  " : "FAIL", "SKILL.md front matter →", skill.name, "|", skill.description)
 
-        let path = (try? NovaTools.filePath("~/.ssh/id_ed25519")) == nil && (try? NovaTools.filePath("~/Documents/notes.txt")) != nil
+        let path = (try? RovaTools.filePath("~/.ssh/id_ed25519")) == nil && (try? RovaTools.filePath("~/Documents/notes.txt")) != nil
         if !path { failures += 1 }
         print(path ? "ok  " : "FAIL", "file tools refuse key and password stores")
 
@@ -126,14 +126,14 @@ enum PlannerChecks {
         if !parallel { failures += 1 }
         print(parallel ? "ok  " : "FAIL", "only lookups run in parallel")
 
-        let scratch = FileManager.default.temporaryDirectory.appending(path: "nova-undo-\(UUID().uuidString).txt")
+        let scratch = FileManager.default.temporaryDirectory.appending(path: "rova-undo-\(UUID().uuidString).txt")
         try? "before".write(to: scratch, atomically: true, encoding: .utf8)
         FileSnapshots.take(scratch)
         try? "after".write(to: scratch, atomically: true, encoding: .utf8)
         let restored = (try? FileSnapshots.undo()) != nil && (try? String(contentsOf: scratch, encoding: .utf8)) == "before"
         try? FileManager.default.removeItem(at: scratch)
         if !restored { failures += 1 }
-        print(restored ? "ok  " : "FAIL", "undo restores a file NOVA changed")
+        print(restored ? "ok  " : "FAIL", "undo restores a file Rova changed")
 
         let secret = "log in with username gokul and password is Hunter2024 then open the dashboard"
         let redacted = Credentials.redact(secret)

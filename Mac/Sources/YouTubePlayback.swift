@@ -7,10 +7,10 @@ enum YouTubePlayback {
     @MainActor
     static func play(_ query: String) async throws -> String {
         guard let destination = QuickAction.youtubeURL(query) else {
-            throw NovaError("Give me a shorter song or video title.")
+            throw RovaError("Give me a shorter song or video title.")
         }
         guard let chrome = NSWorkspace.shared.urlForApplication(withBundleIdentifier: chromeID) else {
-            throw NovaError("Google Chrome isn’t installed.")
+            throw RovaError("Google Chrome isn’t installed.")
         }
         try Task.checkCancellation()
         let config = NSWorkspace.OpenConfiguration()

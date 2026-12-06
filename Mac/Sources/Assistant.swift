@@ -59,7 +59,7 @@ final class Assistant: ObservableObject {
         didSet { UserDefaults.standard.set(speechLocale, forKey: "speechLocale") }
     }
 
-    /// Both engines use NOVA's Mac tools. Claude is an explicit opt-in.
+    /// Both engines use Rova's Mac tools. Claude is an explicit opt-in.
     @Published var usesClaude = false {
         didSet { UserDefaults.standard.set(usesClaude, forKey: "usesClaudeAgent") }
     }
@@ -127,10 +127,10 @@ final class Assistant: ObservableObject {
     @Published var showQueue = false
     private var generation: Task<Void, Never>?
     private var dictation: Task<Void, Never>?
-    private let folder = URL.applicationSupportDirectory.appending(path: "NOVA", directoryHint: .isDirectory)
+    private let folder = URL.applicationSupportDirectory.appending(path: "Rova", directoryHint: .isDirectory)
     private var history: URL { folder.appending(path: "history.json") }
     private let systemPrompt = """
-        You are NOVA, a concise local personal assistant. Reply in English by default.
+        You are Rova, a concise local personal assistant. Reply in English by default.
         Reply in Tamil when requested or when the user writes primarily in Tamil.
         You can explain and plan. Never claim you performed external actions.
         """
@@ -163,14 +163,14 @@ final class Assistant: ObservableObject {
     func companionChat(_ prompt: String, onText: @escaping (String) -> Void) async throws {
         if primary != AppleModel.id { try await runtime.ensureRunning() }
         try await ModelClient.stream(route: .primary, model: primary, messages: [
-            ["role": "system", "content": "You are NOVA. Reply in English. Give advice without claiming to take actions."],
+            ["role": "system", "content": "You are Rova. Reply in English. Give advice without claiming to take actions."],
             ["role": "user", "content": prompt],
         ], temperature: temperature, thinking: false, image: nil, onText: onText)
     }
 
     /// Runs a task sent from the paired iPhone with the same agent the Mac uses, reporting each step as text.
     func companionAgent(_ prompt: String, onText: @escaping (String) -> Void) async throws {
-        guard !busy else { throw NovaError("Mac NOVA is busy with another request.") }
+        guard !busy else { throw RovaError("Mac Rova is busy with another request.") }
         busy = true
         activity = "Running a request from your iPhone…"
         var order: [String] = []
@@ -196,13 +196,13 @@ final class Assistant: ObservableObject {
         defer {
             busy = false
             activity = "Ready"
-            try? FileManager.default.removeItem(at: NovaTools.stopFile)
+            try? FileManager.default.removeItem(at: RovaTools.stopFile)
             AgentCursor.shared.stop()
         }
         do {
-            try FileManager.default.createDirectory(at: NovaTools.agentFolder, withIntermediateDirectories: true,
+            try FileManager.default.createDirectory(at: RovaTools.agentFolder, withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o700])
-            try? FileManager.default.removeItem(at: NovaTools.stopFile)
+            try? FileManager.default.removeItem(at: RovaTools.stopFile)
             if usesClaude {
                 try await agent.run(prompt: prompt, session: nil, model: agentModel, handlers: handlers)
             } else {
@@ -212,7 +212,7 @@ final class Assistant: ObservableObject {
                 try await LocalAgent.run(prompt: prompt, model: model, context: memory, handlers: handlers)
             }
         } catch {
-            if Task.isCancelled { FileManager.default.createFile(atPath: NovaTools.stopFile.path, contents: nil) }
+            if Task.isCancelled { FileManager.default.createFile(atPath: RovaTools.stopFile.path, contents: nil) }
             throw error
         }
     }
@@ -304,9 +304,9 @@ final class Assistant: ObservableObject {
                     if hadSecret { handlers.text(Credentials.refusal) }
                     try await agent.run(prompt: prompt, session: agentSession, model: agentModel, handlers: handlers)
                 } else {
-                    try FileManager.default.createDirectory(at: NovaTools.agentFolder, withIntermediateDirectories: true,
+                    try FileManager.default.createDirectory(at: RovaTools.agentFolder, withIntermediateDirectories: true,
                                                             attributes: [.posixPermissions: 0o700])
-                    try? FileManager.default.removeItem(at: NovaTools.stopFile)
+                    try? FileManager.default.removeItem(at: RovaTools.stopFile)
                     if let query = researchQuery {
                         do { try await runtime.ensureRunning() } catch { try Task.checkCancellation() }
                         let outcome: WebResearch.Outcome
@@ -343,7 +343,7 @@ final class Assistant: ObservableObject {
             } catch {
                 worried = .now
                 activity = "Agent stopped"
-                if Task.isCancelled || FileManager.default.fileExists(atPath: NovaTools.stopFile.path) {
+                if Task.isCancelled || FileManager.default.fileExists(atPath: RovaTools.stopFile.path) {
                     activity = "Stopped"
                 } else {
                     let message = error.localizedDescription
@@ -362,7 +362,7 @@ final class Assistant: ObservableObject {
                     return step
                 }
             }
-            try? FileManager.default.removeItem(at: NovaTools.stopFile)
+            try? FileManager.default.removeItem(at: RovaTools.stopFile)
             AgentCursor.shared.stop()
             save()
             generation = nil
@@ -389,7 +389,7 @@ final class Assistant: ObservableObject {
 
     func showChromePage() {
         showPrivateBrowserResult("Chrome page") {
-            try await Task.detached(priority: .userInitiated) { try NovaTools.readChromePage() }.value
+            try await Task.detached(priority: .userInitiated) { try RovaTools.readChromePage() }.value
         }
     }
 
@@ -443,7 +443,7 @@ final class Assistant: ObservableObject {
         let prompt = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !busy, !listening, !transcribing, !prompt.isEmpty else { return }
         guard prompt.utf8.count <= 6_000 else {
-            error = "Keep this message under 6,000 UTF-8 bytes to fit NOVA’s small context."
+            error = "Keep this message under 6,000 UTF-8 bytes to fit Rova’s small context."
             return
         }
         notePetWorkStarted()
@@ -503,7 +503,7 @@ final class Assistant: ObservableObject {
                     messages[messages.count - 1].content += token
                 }
                 if messages.last?.content.isEmpty == true {
-                    throw NovaError("The model produced no visible answer. Try a shorter task or another model.")
+                    throw RovaError("The model produced no visible answer. Try a shorter task or another model.")
                 }
                 activity = "Ready"
                 speakReplyIfNeeded()
@@ -568,7 +568,7 @@ final class Assistant: ObservableObject {
         }
     }
 
-    /// Asks NOVA about selected text from another app (Services menu) or what is on screen (hotkey).
+    /// Asks Rova about selected text from another app (Services menu) or what is on screen (hotkey).
     func ask(_ text: String, run: Bool) {
         guard !busy else { return }
         draft = text
@@ -583,7 +583,7 @@ final class Assistant: ObservableObject {
 
     private var scheduler: Timer?
 
-    /// Checks scheduled jobs every 15 seconds. Reminders notify at once; requests run when NOVA is free.
+    /// Checks scheduled jobs every 15 seconds. Reminders notify at once; requests run when Rova is free.
     private func startScheduler() {
         scheduler = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.runDueJobs() }
@@ -594,7 +594,7 @@ final class Assistant: ObservableObject {
         for job in Schedules.takeDue() {
             switch job.kind {
             case .remind:
-                Task.detached { NovaTools.notifyNow("NOVA reminder", job.text) }
+                Task.detached { RovaTools.notifyNow("Rova reminder", job.text) }
                 messages.append(Message(role: "assistant", content: "⏰ Reminder: \(job.text)"))
                 save()
             case .task where job.text == Briefing.jobText:
@@ -602,7 +602,7 @@ final class Assistant: ObservableObject {
                     let text = await Briefing.make(chatModel: nil)
                     messages.append(Message(role: "assistant", content: text, isPrivateResult: true))
                     save()
-                    Task.detached { NovaTools.notifyNow("NOVA briefing", "Your morning briefing is ready.") }
+                    Task.detached { RovaTools.notifyNow("Rova briefing", "Your morning briefing is ready.") }
                     onWake?()
                 }
             case .task:
@@ -617,7 +617,7 @@ final class Assistant: ObservableObject {
                     guard let alert else { return }
                     messages.append(Message(role: "assistant", content: "👀 " + alert))
                     save()
-                    Task.detached { NovaTools.notifyNow("NOVA alert", String(alert.prefix(180))) }
+                    Task.detached { RovaTools.notifyNow("Rova alert", String(alert.prefix(180))) }
                     // A price target that was reached needs no more checks.
                     if target.below != nil { Schedules.remove(job.id) }
                 }
@@ -638,7 +638,7 @@ final class Assistant: ObservableObject {
         return (ok, text)
     }
 
-    /// Stops the request in progress without turning off "Hey Nova".
+    /// Stops the request in progress without turning off "Hey Rova".
     func cancelGeneration() {
         agent.cancel()
         generation?.cancel()
@@ -679,12 +679,12 @@ final class Assistant: ObservableObject {
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
                 kCGImageSourceThumbnailMaxPixelSize: 768,
-              ] as CFDictionary) else { throw NovaError("Could not decode the selected image.") }
+              ] as CFDictionary) else { throw RovaError("Could not decode the selected image.") }
         let data = NSMutableData()
         guard let encoder = CGImageDestinationCreateWithData(data, UTType.jpeg.identifier as CFString, 1, nil)
-        else { throw NovaError("Could not prepare the image.") }
+        else { throw RovaError("Could not prepare the image.") }
         CGImageDestinationAddImage(encoder, image, [kCGImageDestinationLossyCompressionQuality: 0.82] as CFDictionary)
-        guard CGImageDestinationFinalize(encoder) else { throw NovaError("Could not encode the image.") }
+        guard CGImageDestinationFinalize(encoder) else { throw RovaError("Could not encode the image.") }
         return (data as Data).base64EncodedString()
     }
 
@@ -808,7 +808,7 @@ final class Assistant: ObservableObject {
     func previewVoice() {
         guard !busy, !listening, !transcribing else { return }
         voicePreviewError = nil
-        let sample = speechLocale == "ta-IN" ? "வணக்கம்! நான் நோவா." : "Hi, I’m NOVA. This is how I’ll sound when I read a reply."
+        let sample = speechLocale == "ta-IN" ? "வணக்கம்! நான் ரோவா." : "Hi, I’m Rova. This is how I’ll sound when I read a reply."
         do { try voice.speak(sample) }
         catch { voicePreviewError = error.localizedDescription }
     }

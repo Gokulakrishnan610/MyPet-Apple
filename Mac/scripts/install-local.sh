@@ -2,16 +2,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-app="/Applications/NOVA.app"
-runtime="$HOME/Library/Application Support/NOVA/runtime"
-codesign --verify --strict build/NOVA.app
-test -x build/voice/whisper-cli
-test -s build/voice/ggml-base-q5_1.bin
-test -d build/models/manifests
+app="/Applications/Rova.app"
+runtime="$HOME/Library/Application Support/Rova/runtime"
+codesign --verify --strict build/Rova.app
+test -x build/Rova.app/Contents/Resources/voice/whisper-cli
 
-mkdir -p "$runtime/voice"
-/bin/cp -cRp build/models "$runtime/"
-/bin/cp -cp build/voice/whisper-cli build/voice/ggml-base-q5_1.bin "$runtime/voice/"
-/usr/bin/ditto build/NOVA.app "$app"
+# Models downloaded during development come along, so the installed app doesn't download them again.
+if [[ -d build/models/manifests ]]; then
+    mkdir -p "$runtime"
+    /bin/cp -cRp build/models "$runtime/"
+fi
+/usr/bin/ditto build/Rova.app "$app"
 codesign --verify --strict "$app"
 printf 'Installed %s\n' "$app"

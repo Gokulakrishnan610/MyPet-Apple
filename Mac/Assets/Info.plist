@@ -1,28 +1,28 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-<key>CFBundleIdentifier</key><string>local.nova.pet</string>
-<key>CFBundleExecutable</key><string>NOVA</string>
-<key>CFBundleName</key><string>NOVA</string>
+<key>CFBundleIdentifier</key><string>local.rova.pet</string>
+<key>CFBundleExecutable</key><string>Rova</string>
+<key>CFBundleName</key><string>Rova</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
 <key>CFBundleVersion</key><string>2</string>
 <key>CFBundleShortVersionString</key><string>0.2.0</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSUIElement</key><true/>
-<key>NSAppleEventsUsageDescription</key><string>NOVA uses Automation to control Chrome, Mail, Messages and other apps when you ask the agent to.</string>
-<key>NSMicrophoneUsageDescription</key><string>NOVA uses the microphone for dictation and to listen locally when you enable the Hey Nova wake phrase.</string>
-<key>NSLocalNetworkUsageDescription</key><string>NOVA connects to your paired iPhone to receive tasks.</string>
-<key>NSCalendarsUsageDescription</key><string>NOVA reads today's events for your briefing and adds events when you ask.</string>
-<key>NSCalendarsFullAccessUsageDescription</key><string>NOVA reads today's events for your briefing and adds events when you ask.</string>
-<key>NSRemindersUsageDescription</key><string>NOVA adds your reminders to the Reminders app so they reach your iPhone, and lists reminders due today.</string>
-<key>NSRemindersFullAccessUsageDescription</key><string>NOVA adds your reminders to the Reminders app so they reach your iPhone, and lists reminders due today.</string>
+<key>NSAppleEventsUsageDescription</key><string>Rova uses Automation to control Chrome, Mail, Messages and other apps when you ask the agent to.</string>
+<key>NSMicrophoneUsageDescription</key><string>Rova uses the microphone for dictation and to listen locally when you enable the Hey Rova wake phrase.</string>
+<key>NSLocalNetworkUsageDescription</key><string>Rova connects to your paired iPhone to receive tasks.</string>
+<key>NSCalendarsUsageDescription</key><string>Rova reads today's events for your briefing and adds events when you ask.</string>
+<key>NSCalendarsFullAccessUsageDescription</key><string>Rova reads today's events for your briefing and adds events when you ask.</string>
+<key>NSRemindersUsageDescription</key><string>Rova adds your reminders to the Reminders app so they reach your iPhone, and lists reminders due today.</string>
+<key>NSRemindersFullAccessUsageDescription</key><string>Rova adds your reminders to the Reminders app so they reach your iPhone, and lists reminders due today.</string>
 <key>NSServices</key><array><dict>
-<key>NSMenuItem</key><dict><key>default</key><string>Ask NOVA</string></dict>
-<key>NSMessage</key><string>askNova</string>
-<key>NSPortName</key><string>NOVA</string>
+<key>NSMenuItem</key><dict><key>default</key><string>Ask Rova</string></dict>
+<key>NSMessage</key><string>askRova</string>
+<key>NSPortName</key><string>Rova</string>
 <key>NSSendTypes</key><array><string>NSStringPboardType</string><string>public.utf8-plain-text</string><string>public.file-url</string></array>
 <key>NSRequiredContext</key><dict/>
 </dict></array>
-<key>NSBonjourServices</key><array><string>_novalink._tcp</string></array>
+<key>NSBonjourServices</key><array><string>_rovalink._tcp</string></array>
 </dict></plist>

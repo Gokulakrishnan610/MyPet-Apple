@@ -3,7 +3,7 @@ import Foundation
 import FoundationModels
 import ImageIO
 
-/// Apple's on-device Foundation Model, built into macOS and iOS. It is not downloaded or deleted by NOVA.
+/// Apple's on-device Foundation Model, built into macOS and iOS. It is not downloaded or deleted by Rova.
 enum AppleModel {
     static let id = "apple.foundation"
     static let title = "Apple on-device model"
@@ -48,7 +48,7 @@ enum AppleModel {
     /// Runs one request and returns the full reply. Image data may be any format ImageIO can read.
     static func respond(instructions: String, prompt: String, image: Data? = nil, temperature: Double = 0.35) async throws -> String {
         guard #available(macOS 26, iOS 26, *), status().ready else {
-            throw NSError(domain: "NOVA", code: 1, userInfo: [NSLocalizedDescriptionKey:
+            throw NSError(domain: "Rova", code: 1, userInfo: [NSLocalizedDescriptionKey:
                 "The Apple on-device model is unavailable: " + status().summary])
         }
         let session = LanguageModelSession(instructions: instructions)
@@ -56,7 +56,7 @@ enum AppleModel {
         if let image, #available(macOS 27.2, iOS 27.2, *) {
             guard let source = CGImageSourceCreateWithData(image as CFData, nil),
                   let picture = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-                throw NSError(domain: "NOVA", code: 2, userInfo: [NSLocalizedDescriptionKey: "The image could not be read."])
+                throw NSError(domain: "Rova", code: 2, userInfo: [NSLocalizedDescriptionKey: "The image could not be read."])
             }
             return try await session.respond(options: options) { prompt; Attachment(picture) }.content
         }
@@ -71,7 +71,7 @@ enum AppleModel {
             return
         }
         guard #available(macOS 26, iOS 26, *), status().ready else {
-            throw NSError(domain: "NOVA", code: 1, userInfo: [NSLocalizedDescriptionKey:
+            throw NSError(domain: "Rova", code: 1, userInfo: [NSLocalizedDescriptionKey:
                 "The Apple on-device model is unavailable: " + status().summary])
         }
         let session = LanguageModelSession(instructions: instructions)

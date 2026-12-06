@@ -47,7 +47,7 @@ struct EverydaySettingsView: View {
                 Button("Weekly summary") { assistant.ask("weekly summary", run: true) }
             }
             .controlSize(.small)
-            Text("Weather, today's calendar and reminders, NOVA's jobs for the day, and headlines on your topics. Say “morning briefing” any time.")
+            Text("Weather, today's calendar and reminders, Rova's jobs for the day, and headlines on your topics. Say “morning briefing” any time.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if !note.isEmpty { Text(note).font(.caption).foregroundStyle(.secondary) }
 
@@ -57,8 +57,8 @@ struct EverydaySettingsView: View {
             Text("Reminders syncs through iCloud, so they alert on your iPhone too, and reminders made on the iPhone appear in the briefing. Try “add a meeting called design review tomorrow at 3pm”.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack {
-                Button("Allow Calendar") { Task { note = await CalendarStore.access(.event) ? "Calendar access is on." : "Turn on Calendars for NOVA in System Settings → Privacy & Security." } }
-                Button("Allow Reminders") { Task { note = await CalendarStore.access(.reminder) ? "Reminders access is on." : "Turn on Reminders for NOVA in System Settings → Privacy & Security." } }
+                Button("Allow Calendar") { Task { note = await CalendarStore.access(.event) ? "Calendar access is on." : "Turn on Calendars for Rova in System Settings → Privacy & Security." } }
+                Button("Allow Reminders") { Task { note = await CalendarStore.access(.reminder) ? "Reminders access is on." : "Turn on Reminders for Rova in System Settings → Privacy & Security." } }
             }
             .controlSize(.small)
 
@@ -104,7 +104,7 @@ struct EverydaySettingsView: View {
             Divider()
             Text("Files and speed").font(.headline)
             Stepper("Clean-up sorts files older than \(cleanupDays) days", value: $cleanupDays, in: 1...365)
-            Text("Say “clean up my downloads”. Files are moved into “Sorted by NOVA”, never deleted, and “undo the clean-up” puts them back.")
+            Text("Say “clean up my downloads”. Files are moved into “Sorted by Rova”, never deleted, and “undo the clean-up” puts them back.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Toggle("Answer short questions with a faster model", isOn: $fastModel)
             Text("On Automatic, quick questions use a small installed model (\(assistant.resolvedModels().fast ?? "none installed")) and plans use the larger one.")
@@ -112,14 +112,14 @@ struct EverydaySettingsView: View {
 
             Divider()
             Text("Shortcuts").font(.headline)
-            LabeledContent("Open NOVA") { Text("⌥ Space").monospaced() }
+            LabeledContent("Open Rova") { Text("⌥ Space").monospaced() }
             LabeledContent("Explain the front window") { Text("⌥ ⇧ Space").monospaced() }
-            LabeledContent("From any app") { Text("Services → Ask NOVA").font(.caption) }
+            LabeledContent("From any app") { Text("Services → Ask Rova").font(.caption) }
         }
     }
 }
 
-/// One-click MCP servers. Tokens are stored only in NOVA's mcp.json (readable by you alone).
+/// One-click MCP servers. Tokens are stored only in Rova's mcp.json (readable by you alone).
 struct MCPPresetsView: View {
     @State private var installed = MCPPresets.installed()
     @State private var adding: MCPPresets.Preset?
@@ -162,7 +162,7 @@ struct MCPPresetsView: View {
         do {
             try MCPPresets.add(preset, secret: secret)
             installed = MCPPresets.installed()
-            note = "Added \(preset.title). Ask NOVA to use it, for example “use github to list my open pull requests”."
+            note = "Added \(preset.title). Ask Rova to use it, for example “use github to list my open pull requests”."
         } catch {
             note = error.localizedDescription
         }
@@ -191,7 +191,7 @@ struct FirstRunView: View {
             HStack(spacing: 12) {
                 Pet(style: assistant.petStyle).frame(width: 54, height: 54)
                 VStack(alignment: .leading) {
-                    Text("Set up NOVA").font(.title2.bold())
+                    Text("Set up Rova").font(.title2.bold())
                     Text("Step \(step + 1) of 3").font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -260,7 +260,7 @@ struct FirstRunView: View {
 
     private var permissions: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("NOVA asks before anything that sends, deletes, buys or changes files. These permissions let it see and act on the screen and read your schedule.")
+            Text("Rova asks before anything that sends, deletes, buys or changes files. These permissions let it see and act on the screen and read your schedule.")
                 .font(.callout).fixedSize(horizontal: false, vertical: true)
             row("Accessibility · clicks and typing", granted: accessibility) {
                 _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
@@ -304,7 +304,7 @@ struct FirstRunView: View {
 
     private var test: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Try NOVA").font(.headline)
+            Text("Try Rova").font(.headline)
             Text("This asks the local model a quick question to check everything works.").font(.callout)
             Button(testResult.isEmpty ? "Run a test" : "Run again") {
                 testResult = "Working…"
@@ -320,7 +320,7 @@ struct FirstRunView: View {
     }
 }
 
-/// Opens the right Privacy pane, restarts NOVA, and clears a stale Screen Recording entry.
+/// Opens the right Privacy pane, restarts Rova, and clears a stale Screen Recording entry.
 enum Permissions {
     enum Pane: String {
         case screen = "Privacy_ScreenCapture", accessibility = "Privacy_Accessibility", calendars = "Privacy_Calendars"
@@ -338,7 +338,7 @@ enum Permissions {
             && !(($0[kCGWindowName as String] as? String) ?? "").isEmpty }
     }
 
-    /// Written at launch so the state can be checked from outside: defaults read local.nova.pet screenDiagnosis
+    /// Written at launch so the state can be checked from outside: defaults read local.rova.pet screenDiagnosis
     static func recordDiagnosis() {
         let titles = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
         let named = titles.filter { !(($0[kCGWindowName as String] as? String) ?? "").isEmpty }.count
@@ -360,11 +360,11 @@ enum Permissions {
         NSApp.terminate(nil)
     }
 
-    /// Removes NOVA's own Screen Recording entry (often left over from an older build), then asks again.
+    /// Removes Rova's own Screen Recording entry (often left over from an older build), then asks again.
     static func resetScreenRecording() {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
-        task.arguments = ["reset", "ScreenCapture", Bundle.main.bundleIdentifier ?? "local.nova.pet"]
+        task.arguments = ["reset", "ScreenCapture", Bundle.main.bundleIdentifier ?? "local.rova.pet"]
         try? task.run()
         task.waitUntilExit()
         _ = CGRequestScreenCaptureAccess()
@@ -393,12 +393,12 @@ struct ScreenPermissionRow: View {
                 }
             }
             if !granted && asked {
-                Text("Turn NOVA on in the list, then restart NOVA so macOS applies it. If NOVA is already on but this still shows, reset it.")
+                Text("Turn Rova on in the list, then restart Rova so macOS applies it. If Rova is already on but this still shows, reset it.")
                     .onAppear { granted = Permissions.screenGranted }
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack {
-                    Button("Restart NOVA") { Permissions.relaunch() }
-                    Button("Reset NOVA's entry") { Permissions.resetScreenRecording() }
+                    Button("Restart Rova") { Permissions.relaunch() }
+                    Button("Reset Rova's entry") { Permissions.resetScreenRecording() }
                 }
                 .controlSize(.small)
             }

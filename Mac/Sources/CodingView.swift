@@ -39,7 +39,7 @@ struct CodingView: View {
             TextEditor(text: $actions.codingPrompt)
                 .accessibilityLabel("Coding task")
                 .frame(minHeight: 135)
-            Text("The interactive CLI uses its existing sign-in and usage limits. NOVA requests the CLI’s approval mode. Its provider receives the task and any project context the CLI sends.")
+            Text("The interactive CLI uses its existing sign-in and usage limits. Rova requests the CLI’s approval mode. Its provider receives the task and any project context the CLI sends.")
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
                 Text(status).font(.caption)
@@ -89,17 +89,17 @@ struct CodingView: View {
     @MainActor
     private func launch(_ task: LaunchReview) async throws {
         let fm = FileManager.default
-        let folder = fm.temporaryDirectory.appendingPathComponent("nova-cli-\(UUID())", isDirectory: true)
+        let folder = fm.temporaryDirectory.appendingPathComponent("rova-cli-\(UUID())", isDirectory: true)
         try fm.createDirectory(at: folder, withIntermediateDirectories: false,
                                attributes: [.posixPermissions: 0o700])
-        let script = folder.appendingPathComponent("NOVA-\(task.cli.id == .codex ? "Codex" : "Claude").command")
+        let script = folder.appendingPathComponent("Rova-\(task.cli.id == .codex ? "Codex" : "Claude").command")
         do {
             // The launcher is single-use. Shell quoting keeps the task a single literal argument.
             let text = "#!/bin/bash\n/bin/rm -f -- \"$0\"\n/bin/rmdir -- \(CodingCLI.quote(folder.path))\n"
                 + task.command + "\n"
             guard fm.createFile(atPath: script.path, contents: Data(text.utf8),
                                 attributes: [.posixPermissions: 0o700]) else {
-                throw NovaError("Could not prepare the Terminal launcher.")
+                throw RovaError("Could not prepare the Terminal launcher.")
             }
             let terminal = URL(fileURLWithPath: "/System/Applications/Utilities/Terminal.app", isDirectory: true)
             let configuration = NSWorkspace.OpenConfiguration()

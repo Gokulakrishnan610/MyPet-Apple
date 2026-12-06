@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-// Renders NOVA's logo: the Ember cat on a night-sky gradient. Usage: make-icon <ios.png> <mac.png>
+// Renders Rova's logo: the Ember cat on a night-sky gradient. Usage: make-icon <ios.png> <mac.png>
 @MainActor
 struct Logo: View {
     var mac: Bool

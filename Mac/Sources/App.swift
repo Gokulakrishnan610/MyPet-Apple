@@ -4,14 +4,14 @@ import SwiftUI
 
 @main
 @MainActor
-enum NOVA {
+enum Rova {
     static func main() {
-        // `NOVA tool <name> …` runs the headless tool layer used by the agent brain.
+        // `Rova tool <name> …` runs the headless tool layer used by the agent brain.
         if CommandLine.arguments.dropFirst().first == "tool" {
-            exit(NovaTools.run(Array(CommandLine.arguments.dropFirst(2))))
+            exit(RovaTools.run(Array(CommandLine.arguments.dropFirst(2))))
         }
         let app = NSApplication.shared
-        let delegate = NovaApp()
+        let delegate = RovaApp()
         app.delegate = delegate
         app.setActivationPolicy(.accessory)
         app.appearance = NSAppearance(named: .darkAqua)
@@ -20,7 +20,7 @@ enum NOVA {
 }
 
 @MainActor
-final class NovaApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class RovaApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let assistant = Assistant()
     private let companion = MacCompanion()
     private var companionWindow: NSWindow?
@@ -37,6 +37,7 @@ final class NovaApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let hotkey = GlobalHotkey()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        RenameMigration.run()
         let notifications = NSWorkspace.shared.notificationCenter
         notifications.addObserver(self, selector: #selector(clearCompanionSnapshot(_:)),
                                   name: NSWorkspace.screensDidSleepNotification, object: nil)
@@ -44,21 +45,21 @@ final class NovaApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
                                   name: NSWorkspace.sessionDidResignActiveNotification, object: nil)
         installKeyboardMenu()
         status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
-        status.button?.image = NSImage(systemSymbolName: "sparkle", accessibilityDescription: "NOVA")
-        status.button?.toolTip = "NOVA"
+        status.button?.image = NSImage(systemSymbolName: "sparkle", accessibilityDescription: "Rova")
+        status.button?.toolTip = "Rova"
         let menu = NSMenu()
         menu.delegate = self
-        menu.addItem(item("Open NOVA   (⌥Space)", action: #selector(openChat), key: ""))
+        menu.addItem(item("Open Rova   (⌥Space)", action: #selector(openChat), key: ""))
         menu.addItem(item("Automation Studio…", action: #selector(openAutomation), key: ""))
-        menu.addItem(item("Dictate in NOVA", action: #selector(dictate), key: ""))
-        wakeItem = item("Listen for “Hey Nova”", action: #selector(toggleWake), key: "")
+        menu.addItem(item("Dictate in Rova", action: #selector(dictate), key: ""))
+        wakeItem = item("Listen for “Hey Rova”", action: #selector(toggleWake), key: "")
         menu.addItem(wakeItem)
         petItem = item("Show Pet", action: #selector(togglePet), key: "")
         menu.addItem(petItem)
         menu.addItem(item("Settings…", action: #selector(settings), key: ","))
         menu.addItem(.separator())
         menu.addItem(item("Stop Activity", action: #selector(stop), key: ""))
-        menu.addItem(item("Quit NOVA", action: #selector(quit), key: "q"))
+        menu.addItem(item("Quit Rova", action: #selector(quit), key: "q"))
         menu.insertItem(item("Computer Connection…", action: #selector(openCompanion), key: ""), at: 2)
         status.menu = menu
         assistant.onWake = { [weak self] in self?.openChat() }
@@ -76,8 +77,8 @@ final class NovaApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func installKeyboardMenu() {
         let menu = NSMenu()
         let app = NSMenuItem()
-        app.submenu = NSMenu(title: "NOVA")
-        app.submenu?.addItem(item("Quit NOVA", action: #selector(quit), key: "q"))
+        app.submenu = NSMenu(title: "Rova")
+        app.submenu?.addItem(item("Quit Rova", action: #selector(quit), key: "q"))
         menu.addItem(app)
 
         let edit = NSMenuItem()
@@ -113,7 +114,7 @@ final class NovaApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 700),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                                   backing: .buffered, defer: false)
-            window.title = "NOVA"
+            window.title = "Rova"
             window.titleVisibility = .hidden
             window.titlebarAppearsTransparent = true
             window.isMovableByWindowBackground = true
@@ -147,14 +148,14 @@ final class NovaApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         chat?.makeKeyAndOrderFront(nil)
     }
 
-    /// ⌥⇧Space: reads the window that was in front and explains it, without NOVA covering it first.
+    /// ⌥⇧Space: reads the window that was in front and explains it, without Rova covering it first.
     private func explainScreen() {
         assistant.ask("What's on my screen?", run: false)
         assistant.requestSend()
     }
 
-    /// Services menu → "Ask NOVA": selected text, or files, from any app.
-    @objc func askNova(_ pasteboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+    /// Services menu → "Ask Rova": selected text, or files, from any app.
+    @objc func askRova(_ pasteboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
         if let files = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], let file = files.first {
             openChat()
             if DocumentQA.readable.contains(file.pathExtension.lowercased()) || ["png", "jpg", "jpeg", "heic", "webp"].contains(file.pathExtension.lowercased()) {
@@ -180,7 +181,7 @@ final class NovaApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if companionWindow == nil {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 680),
                                   styleMask: [.titled, .closable], backing: .buffered, defer: false)
-            window.title = "NOVA Computer Connection"
+            window.title = "Rova Computer Connection"
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: MacCompanionView(companion: companion, chat: assistant.companionChat))
             window.center()
@@ -195,7 +196,7 @@ final class NovaApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 585),
                                   styleMask: [.titled, .closable, .miniaturizable, .resizable],
                                   backing: .buffered, defer: false)
-            window.title = "NOVA Automation Studio"
+            window.title = "Rova Automation Studio"
             window.minSize = NSSize(width: 630, height: 540)
             window.isReleasedWhenClosed = false
             window.contentView = NSHostingView(rootView: AutomationView(runner: automation, actions: actions))
@@ -208,7 +209,7 @@ final class NovaApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         wakeItem.state = assistant.wakeEnabled ? .on : .off
-        wakeItem.title = assistant.wakeEnabled ? "Stop Listening for “Hey Nova”" : "Listen for “Hey Nova”"
+        wakeItem.title = assistant.wakeEnabled ? "Stop Listening for “Hey Rova”" : "Listen for “Hey Rova”"
     }
 
     @objc private func toggleWake() {
@@ -291,7 +292,7 @@ final class NovaApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let reply: String
             do {
                 guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
-                    throw NovaError("\(name) isn’t installed or macOS can’t find it.")
+                    throw RovaError("\(name) isn’t installed or macOS can’t find it.")
                 }
                 let configuration = NSWorkspace.OpenConfiguration()
                 configuration.activates = true

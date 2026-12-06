@@ -2,20 +2,20 @@ import ActivityKit
 import Foundation
 import SwiftUI
 
-/// Shows NOVA's session in the Dynamic Island and on the Lock Screen while it listens or works.
+/// Shows Rova's session in the Dynamic Island and on the Lock Screen while it listens or works.
 @MainActor
 final class PhoneLive: ObservableObject {
     static let shared = PhoneLive()
     @Published private(set) var status = "Not started yet."
-    private var activity: Activity<NovaActivityAttributes>?
+    private var activity: Activity<RovaActivityAttributes>?
     private var enabled = false
-    private var last: NovaActivityAttributes.ContentState?
+    private var last: RovaActivityAttributes.ContentState?
 
-    /// Call when "Hey Nova" starts. Until then, and after Stop, no Live Activity is created.
+    /// Call when "Hey Rova" starts. Until then, and after Stop, no Live Activity is created.
     func begin() { enabled = true }
 
     func endStale() {
-        for old in Activity<NovaActivityAttributes>.activities where old.id != activity?.id {
+        for old in Activity<RovaActivityAttributes>.activities where old.id != activity?.id {
             Task { await old.end(nil, dismissalPolicy: .immediate) }
         }
     }
@@ -23,11 +23,11 @@ final class PhoneLive: ObservableObject {
     func show(pet: String, title: String, detail: String, symbol: String) {
         guard enabled else { return }
         guard ActivityAuthorizationInfo().areActivitiesEnabled else {
-            status = "iOS has Live Activities turned off for NOVA. Open Settings → NOVA → Live Activities and allow them."
-            print("NOVA live: activities disabled")
+            status = "iOS has Live Activities turned off for Rova. Open Settings → Rova → Live Activities and allow them."
+            print("Rova live: activities disabled")
             return
         }
-        let state = NovaActivityAttributes.ContentState(title: title, detail: detail, symbol: symbol)
+        let state = RovaActivityAttributes.ContentState(title: title, detail: detail, symbol: symbol)
         guard state != last || activity == nil else { return }
         last = state
         let content = ActivityContent(state: state, staleDate: nil)
@@ -35,20 +35,20 @@ final class PhoneLive: ObservableObject {
             Task { await activity.update(content) }
         } else {
             do {
-                activity = try Activity.request(attributes: NovaActivityAttributes(pet: pet), content: content, pushType: nil)
+                activity = try Activity.request(attributes: RovaActivityAttributes(pet: pet), content: content, pushType: nil)
                 status = "Live Activity requested."
-                print("NOVA live: started")
+                print("Rova live: started")
                 if let started = activity {
                     Task {
                         for await state in started.activityStateUpdates {
-                            print("NOVA live state:", state, "count:", Activity<NovaActivityAttributes>.activities.count)
+                            print("Rova live state:", state, "count:", Activity<RovaActivityAttributes>.activities.count)
                             status = "iOS says the Live Activity is: \(state)"
                         }
                     }
                 }
             } catch {
                 status = "iOS refused to start it: \(error.localizedDescription) [\(String(describing: error))]"
-                print("NOVA live: request failed", error)
+                print("Rova live: request failed", error)
                 last = nil
             }
         }
@@ -57,7 +57,7 @@ final class PhoneLive: ObservableObject {
     /// Starts a short test activity so the Dynamic Island can be checked from Settings.
     func test(pet: String) {
         begin()
-        show(pet: pet, title: "NOVA test", detail: "If you can see this, Live Activities work.", symbol: "checkmark.circle")
+        show(pet: pet, title: "Rova test", detail: "If you can see this, Live Activities work.", symbol: "checkmark.circle")
         Task {
             try? await Task.sleep(for: .seconds(20))
             end()

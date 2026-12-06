@@ -116,7 +116,7 @@ enum QuickAction {
 
     static func parse(_ input: String) -> Self? {
         var text = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        for greeting in ["hi nova,", "hey nova,", "nova,", "hey no,"] where text.lowercased().hasPrefix(greeting) {
+        for greeting in ["hi rova,", "hey rova,", "rova,", "hey no,"] where text.lowercased().hasPrefix(greeting) {
             text = String(text.dropFirst(greeting.count)).trimmingCharacters(in: .whitespacesAndNewlines)
             break
         }
@@ -133,7 +133,7 @@ enum QuickAction {
         case "read this page", "read current chrome tab", "read the current chrome tab": return .readChromePage
         default: break
         }
-        if ["what can you do", "show commands", "nova help"].contains(command) ||
+        if ["what can you do", "show commands", "rova help"].contains(command) ||
             command.wholeMatch(of: #/what are (?:your|the) (?:abilities|capabilities)(?: you have)?/#) != nil {
             return .help
         }

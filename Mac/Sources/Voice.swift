@@ -6,8 +6,13 @@ final class Voice {
     private var recorder: AVAudioRecorder?
     private var scratch: URL?
     private var transcription: Process?
+    /// The speech engine ships inside Rova.app; development builds may use build/voice instead.
     private var assets: URL {
-        RuntimeFiles.root.appendingPathComponent("voice")
+        if let bundled = Bundle.main.resourceURL?.appendingPathComponent("voice"),
+           FileManager.default.isExecutableFile(atPath: bundled.appendingPathComponent("whisper-cli").path) {
+            return bundled
+        }
+        return RuntimeFiles.root.appendingPathComponent("voice")
     }
 
     var isSpeaking: Bool { speaker.isSpeaking }
@@ -17,7 +22,7 @@ final class Voice {
         let model = assets.appendingPathComponent("ggml-base-q5_1.bin")
         guard FileManager.default.isExecutableFile(atPath: binary.path),
               FileManager.default.isReadableFile(atPath: model.path) else {
-            throw NovaError("Set up local dictation with ./scripts/setup-voice.sh.")
+            throw RovaError("Rova’s speech engine is missing from this copy of the app. Reinstall Rova from the latest DMG.")
         }
     }
 
@@ -25,10 +30,10 @@ final class Voice {
         try checkAssets()
         stopSpeaking()
         guard await AVCaptureDevice.requestAccess(for: .audio) else {
-            throw NovaError("Allow NOVA’s microphone access in System Settings.")
+            throw RovaError("Allow Rova’s microphone access in System Settings.")
         }
         try Task.checkCancellation()
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("nova-voice-\(UUID())")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("rova-voice-\(UUID())")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
                                                 attributes: [.posixPermissions: 0o700])
         scratch = folder
@@ -40,7 +45,7 @@ final class Voice {
                 AVLinearPCMBitDepthKey: 16,
                 AVLinearPCMIsFloatKey: false
             ])
-            guard recorder.record(forDuration: 45) else { throw NovaError("Could not start the microphone.") }
+            guard recorder.record(forDuration: 45) else { throw RovaError("Could not start the microphone.") }
             self.recorder = recorder
         } catch {
             cancel()
@@ -54,12 +59,12 @@ final class Voice {
         self.recorder = nil
         defer { cancel() }
         let text = try await decode(audio: recorder.url, in: scratch, locale: locale)
-        guard !text.isEmpty else { throw NovaError("No speech detected.") }
+        guard !text.isEmpty else { throw RovaError("No speech detected.") }
         return text
     }
 
     func transcribe(_ samples: [Float], sampleRate: Double, locale: String, wakePhraseExpected: Bool = true) async throws -> String {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("nova-wake-\(UUID())")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("rova-wake-\(UUID())")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
                                                 attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -67,7 +72,7 @@ final class Voice {
         guard !samples.isEmpty, let format = AVAudioFormat(standardFormatWithSampleRate: sampleRate, channels: 1),
               let pcm = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(samples.count)),
               let channel = pcm.floatChannelData?[0] else {
-            throw NovaError("Could not prepare wake-word audio.")
+            throw RovaError("Could not prepare wake-word audio.")
         }
         pcm.frameLength = AVAudioFrameCount(samples.count)
         samples.withUnsafeBufferPointer { channel.update(from: $0.baseAddress!, count: $0.count) }
@@ -76,7 +81,7 @@ final class Voice {
             let file = try AVAudioFile(forWriting: audio, settings: format.settings)
             try file.write(from: pcm)
         }
-        let hint = wakePhraseExpected ? (locale == "ta-IN" ? "உதவியாளரின் பெயர் நோவா." : "The assistant is named Nova.") : nil
+        let hint = wakePhraseExpected ? WakePhrase.hint(locale: locale) : nil
         return try await decode(audio: audio, in: folder, locale: locale, hint: hint)
     }
 
@@ -88,7 +93,7 @@ final class Voice {
         process.arguments = [
             "-m", assets.appendingPathComponent("ggml-base-q5_1.bin").path,
             "-f", audio.path, "-l", locale == "ta-IN" ? "ta" : "en",
-            "-t", "2", "-ng", "-nt", "-otxt", "-of", result.path, "-sns"
+            "-t", "\(min(4, max(2, ProcessInfo.processInfo.activeProcessorCount / 2)))", "-ng", "-nt", "-otxt", "-of", result.path, "-sns"
         ]
         if let hint { process.arguments?.append(contentsOf: ["--prompt", hint]) }
         process.standardOutput = FileHandle.nullDevice
@@ -101,7 +106,7 @@ final class Voice {
             catch { continuation.resume(throwing: error) }
         }
         try Task.checkCancellation()
-        guard status == 0 else { throw NovaError("Local transcription failed. Try a short recording.") }
+        guard status == 0 else { throw RovaError("Local transcription failed. Try a short recording.") }
         return try String(contentsOf: result.appendingPathExtension("txt"), encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -122,7 +127,7 @@ final class Voice {
         let language = tamil ? "ta" : "en"
         guard let voice = AVSpeechSynthesisVoice(language: tamil ? "ta-IN" : "en-US")
             ?? AVSpeechSynthesisVoice.speechVoices().first(where: { $0.language.hasPrefix(language + "-") }) else {
-            throw NovaError("Install a \(tamil ? "Tamil" : "English") system voice in macOS Accessibility settings.")
+            throw RovaError("Install a \(tamil ? "Tamil" : "English") system voice in macOS Accessibility settings.")
         }
         stopSpeaking()
         let utterance = AVSpeechUtterance(string: text)

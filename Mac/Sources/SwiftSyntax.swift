@@ -10,7 +10,7 @@ final class SwiftSyntax {
 
     func check(_ source: Data) async throws {
         try Task.checkCancellation()
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("nova-syntax-\(UUID())")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("rova-syntax-\(UUID())")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
                                                 attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -42,9 +42,9 @@ final class SwiftSyntax {
             catch { continuation.resume(throwing: error) }
         }
         try Task.checkCancellation()
-        if result.1 { throw NovaError("The Swift parser exceeded its time limit or exited unexpectedly.") }
+        if result.1 { throw RovaError("The Swift parser exceeded its time limit or exited unexpectedly.") }
         guard result.0 == 0 else {
-            throw NovaError("Swift syntax check failed. Run swiftc -frontend -parse in Terminal to see diagnostics.")
+            throw RovaError("Swift syntax check failed. Run swiftc -frontend -parse in Terminal to see diagnostics.")
         }
     }
 }

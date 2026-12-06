@@ -1,11 +1,11 @@
 import Foundation
 
-/// Lists NOVA's suggested local models and downloads or deletes them through the local Ollama server.
+/// Lists Rova's suggested local models and downloads or deletes them through the local Ollama server.
 @MainActor
 final class ModelManager: ObservableObject {
-    @Published private(set) var entries: [NovaLink.ModelInfo] = []
+    @Published private(set) var entries: [RovaLink.ModelInfo] = []
     @Published private(set) var notice = ""
-    @Published private(set) var info = NovaLink.RuntimeInfo()
+    @Published private(set) var info = RovaLink.RuntimeInfo()
 
     private let runtime: LocalRuntime
     private let baseCatalog: [(name: String, role: String)]
@@ -39,7 +39,7 @@ final class ModelManager: ObservableObject {
     }
 
     private func rebuild() {
-        func entry(_ name: String, _ role: String) -> NovaLink.ModelInfo {
+        func entry(_ name: String, _ role: String) -> RovaLink.ModelInfo {
             let size = installed[name] ?? registrySizes[name] ?? 0
             let verdict = size > 0 ? Self.fit(bytes: size) : nil
             return .init(name: name, role: role, installed: installed[name] != nil, bytes: size,
@@ -51,7 +51,7 @@ final class ModelManager: ObservableObject {
         }
         let known = Set(catalog.map(\.name))
         let apple = AppleModel.status()
-        let builtIn = NovaLink.ModelInfo(name: AppleModel.id, role: AppleModel.title, installed: apple.ready, bytes: 0,
+        let builtIn = RovaLink.ModelInfo(name: AppleModel.id, role: AppleModel.title, installed: apple.ready, bytes: 0,
                                          error: apple.ready ? nil : apple.summary, details: apple.details, builtIn: true)
         entries = [builtIn] + catalog.map { entry($0.name, $0.role) }
             + installed.keys.filter { !known.contains($0) }.sorted().map { entry($0, "Other installed") }
@@ -93,7 +93,7 @@ final class ModelManager: ObservableObject {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ollama/models")
     }
 
-    /// Models in the Ollama app's own folder that NOVA's server cannot see yet.
+    /// Models in the Ollama app's own folder that Rova's server cannot see yet.
     var ollamaAppModels: [String] {
         guard RuntimeFiles.isManaged, Self.ollamaAppStore.standardizedFileURL != RuntimeFiles.modelsDirectory.standardizedFileURL
         else { return [] }
@@ -113,7 +113,7 @@ final class ModelManager: ObservableObject {
         return found
     }
 
-    /// Copies the Ollama app's models into NOVA's folder. On APFS the copies are clones, so they take no extra space.
+    /// Copies the Ollama app's models into Rova's folder. On APFS the copies are clones, so they take no extra space.
     func importOllamaAppModels() async -> String? {
         let wanted = Set(ollamaAppModels)
         guard !wanted.isEmpty else { return nil }
@@ -207,7 +207,7 @@ final class ModelManager: ObservableObject {
             guard (response as? HTTPURLResponse)?.statusCode == 200,
                   let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let models = object["models"] as? [[String: Any]] else {
-                throw NovaError("Ollama returned an unexpected model list.")
+                throw RovaError("Ollama returned an unexpected model list.")
             }
             var found: [String: Int64] = [:]
             var described: [String: (details: String, modified: String, digest: String)] = [:]
@@ -239,13 +239,13 @@ final class ModelManager: ObservableObject {
             let folder = RuntimeFiles.modelsDirectory
             let probe = FileManager.default.fileExists(atPath: folder.path) ? folder : FileManager.default.homeDirectoryForCurrentUser
             info = .init(macName: Host.current().localizedName ?? "This Mac", version: version, running: !version.isEmpty,
-                         endpoint: RuntimeFiles.isManaged ? "NOVA’s own Ollama server · 127.0.0.1:\(RuntimeFiles.ollamaPort)"
+                         endpoint: RuntimeFiles.isManaged ? "Rova’s own Ollama server · 127.0.0.1:\(RuntimeFiles.ollamaPort)"
                             : "Ollama server you chose · \(RuntimeFiles.ollamaBase)",
                          modelsPath: RuntimeFiles.isManaged ? folder.path : "Managed by that server",
                          modelsBytes: found.values.reduce(0, +),
                          freeBytes: !RuntimeFiles.isManaged ? 0 : ((try? probe.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
                             .volumeAvailableCapacityForImportantUsage ?? 0),
-                         note: RuntimeFiles.isManaged ? "Only models in this folder are visible to NOVA." : "NOVA uses the models on that server.")
+                         note: RuntimeFiles.isManaged ? "Only models in this folder are visible to Rova." : "Rova uses the models on that server.")
         } catch {
             notice = error.localizedDescription
             info.running = false
@@ -256,7 +256,7 @@ final class ModelManager: ObservableObject {
     /// Returns an error message, or nil when the download started.
     @discardableResult
     func download(_ name: String) -> String? {
-        guard catalog.contains(where: { $0.name == name }) else { return "That model is not in NOVA’s list." }
+        guard catalog.contains(where: { $0.name == name }) else { return "That model is not in Rova’s list." }
         guard installed[name] == nil else { return "\(name) is already downloaded." }
         guard pulls.isEmpty else { return "Wait for the current download to finish." }
         guard !deleting.contains(name) else { return "\(name) is being deleted." }
@@ -278,13 +278,13 @@ final class ModelManager: ObservableObject {
             request.httpBody = try JSONSerialization.data(withJSONObject: ["model": name, "stream": true])
             let (bytes, response) = try await URLSession.shared.bytes(for: request)
             guard (response as? HTTPURLResponse)?.statusCode == 200 else {
-                throw NovaError("Ollama could not start the download.")
+                throw RovaError("Ollama could not start the download.")
             }
             var layers: [String: (total: Double, done: Double)] = [:]
             for try await line in bytes.lines {
                 try Task.checkCancellation()
                 guard let event = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { continue }
-                if let message = event["error"] as? String { throw NovaError(message) }
+                if let message = event["error"] as? String { throw RovaError(message) }
                 if let digest = event["digest"] as? String, let total = (event["total"] as? NSNumber)?.doubleValue, total > 0 {
                     layers[digest] = (total, (event["completed"] as? NSNumber)?.doubleValue ?? 0)
                     let all = layers.values.reduce((0.0, 0.0)) { ($0.0 + $1.total, $0.1 + $1.done) }
@@ -315,7 +315,7 @@ final class ModelManager: ObservableObject {
                 request.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 request.httpBody = try JSONSerialization.data(withJSONObject: ["model": name, "name": name])
                 let (_, response) = try await URLSession.shared.data(for: request)
-                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw NovaError("Ollama could not delete \(name).") }
+                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw RovaError("Ollama could not delete \(name).") }
             } catch {
                 failures[name] = error.localizedDescription
             }

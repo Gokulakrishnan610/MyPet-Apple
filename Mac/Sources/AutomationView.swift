@@ -41,7 +41,7 @@ struct AutomationView: View {
                 Label("Workflow steps", systemImage: "list.number").font(.headline)
                 HStack {
                     Menu("Examples") {
-                        Button("Validate NOVA model configuration") {
+                        Button("Validate Rova model configuration") {
                             source = AutomationPlan.example
                             file = Bundle.main.url(forResource: "models", withExtension: "json")
                         }
@@ -80,7 +80,7 @@ struct AutomationView: View {
                         if AXIsProcessTrustedWithOptions(options as CFDictionary) {
                             error = "Accessibility is enabled."
                         } else {
-                            error = "Enable NOVA in System Settings → Privacy & Security → Accessibility."
+                            error = "Enable Rova in System Settings → Privacy & Security → Accessibility."
                         }
                     }
                     Spacer()

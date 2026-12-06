@@ -1,6 +1,6 @@
 import Carbon.HIToolbox
 
-/// System-wide shortcuts (⌥Space opens NOVA, ⌥⇧Space explains the front window). Carbon hot keys need no extra permission.
+/// System-wide shortcuts (⌥Space opens Rova, ⌥⇧Space explains the front window). Carbon hot keys need no extra permission.
 final class GlobalHotkey {
     nonisolated(unsafe) private static var actions: [UInt32: () -> Void] = [:]
     nonisolated(unsafe) private static var handler: EventHandlerRef?

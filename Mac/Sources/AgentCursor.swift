@@ -19,7 +19,7 @@ final class AgentCursor: ObservableObject {
     func start() {
         guard observer == nil else { return }
         observer = DistributedNotificationCenter.default().addObserver(
-            forName: .init("local.nova.cursor"), object: nil, queue: .main) { [weak self] note in
+            forName: .init("local.rova.cursor"), object: nil, queue: .main) { [weak self] note in
             let info = note.userInfo
             let x = (info?["x"] as? Double) ?? 0, y = (info?["y"] as? Double) ?? 0
             let text = (info?["label"] as? String) ?? ""

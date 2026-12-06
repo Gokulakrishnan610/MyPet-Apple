@@ -33,7 +33,7 @@ struct DesktopPet: View {
                     .onEnded { _ in walking = false; move(true) })
                 .onTapGesture(perform: greet)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(assistant.petStyle.rawValue), NOVA desktop pet")
+                .accessibilityLabel("\(assistant.petStyle.rawValue), Rova desktop pet")
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction(.default, greet)
             HStack(spacing: 9) {

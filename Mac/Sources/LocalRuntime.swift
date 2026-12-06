@@ -1,19 +1,19 @@
 import Foundation
 
 enum RuntimeFiles {
-    /// NOVA runs its own Ollama server on this port so it always sees NOVA's own models folder,
+    /// Rova runs its own Ollama server on this port so it always sees Rova's own models folder,
     /// even when the Ollama app is running on 11434 with a different folder.
     static let ollamaPort = 11435
     static let defaultBase = "http://127.0.0.1:\(ollamaPort)"
     static let urlKey = "ollamaURL"
 
-    /// The Ollama server NOVA talks to. By default NOVA starts and manages its own local server; the user can
-    /// instead point NOVA at any Ollama server, for example one hosted by their team.
+    /// The Ollama server Rova talks to. By default Rova starts and manages its own local server; the user can
+    /// instead point Rova at any Ollama server, for example one hosted by their team.
     static var ollamaBase: String {
         normalized(UserDefaults.standard.string(forKey: urlKey) ?? "") ?? defaultBase
     }
 
-    /// True when NOVA starts and owns the server (the default address).
+    /// True when Rova starts and owns the server (the default address).
     static var isManaged: Bool { ollamaBase == defaultBase }
 
     static var isLocalHost: Bool {
@@ -34,19 +34,32 @@ enum RuntimeFiles {
         return "\(scheme)://\(host.contains(":") ? "[\(host)]" : host)\(port)"
     }
 
+    /// Rova's own models folder, separate from the Ollama app's.
     static var modelsDirectory: URL {
-        let bundled = root.appendingPathComponent("models")
-        if FileManager.default.fileExists(atPath: bundled.path) { return bundled }
-        return FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ollama/models")
+        let folder = root.appendingPathComponent("models")
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return folder
     }
 
+    /// Where Rova keeps its runtime files (models, and voice files for builds that don't carry them).
+    /// A development build in `build/` uses the `models` and `voice` folders next to it; an installed app,
+    /// wherever it was copied from the DMG, uses Application Support.
     static var root: URL {
         let bundleDirectory = Bundle.main.bundleURL.deletingLastPathComponent()
-        let userApplications = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications")
-        if bundleDirectory.standardizedFileURL.path == userApplications.standardizedFileURL.path {
-            return URL.applicationSupportDirectory.appendingPathComponent("NOVA/runtime")
+        let files = FileManager.default
+        if files.fileExists(atPath: bundleDirectory.appendingPathComponent("models").path)
+            || files.fileExists(atPath: bundleDirectory.appendingPathComponent("voice").path),
+           bundleDirectory.lastPathComponent == "build" {
+            return bundleDirectory
         }
-        return bundleDirectory
+        return URL.applicationSupportDirectory.appendingPathComponent("Rova/runtime")
+    }
+
+    /// A helper program shipped inside Rova.app (Contents/Resources/bin), if this build carries it.
+    static func bundledTool(_ name: String) -> String? {
+        guard let path = Bundle.main.resourceURL?.appendingPathComponent("bin/\(name)").path,
+              FileManager.default.isExecutableFile(atPath: path) else { return nil }
+        return path
     }
 }
 
@@ -57,14 +70,14 @@ final class LocalRuntime {
     func ensureRunning() async throws {
         if await reachable() { return }
         guard RuntimeFiles.isManaged else {
-            throw NovaError("NOVA cannot reach the Ollama server at \(RuntimeFiles.ollamaBase). Check the address in Settings → Models.")
+            throw RovaError("Rova cannot reach the Ollama server at \(RuntimeFiles.ollamaBase). Check the address in Settings → Models.")
         }
         try Task.checkCancellation()
         if server?.isRunning != true {
-            let locations = ["/usr/local/bin/ollama", "/opt/homebrew/bin/ollama",
+            let locations = [RuntimeFiles.bundledTool("ollama")].compactMap { $0 } + ["/usr/local/bin/ollama", "/opt/homebrew/bin/ollama",
                              "/Applications/Ollama.app/Contents/Resources/ollama"]
             guard let binary = locations.first(where: FileManager.default.isExecutableFile) else {
-                throw NovaError("Install Ollama (ollama.com) so NOVA can start its own local model server.")
+                throw RovaError("Install Ollama (ollama.com) so Rova can start its own local model server.")
             }
             let process = Process()
             process.executableURL = URL(fileURLWithPath: binary)
@@ -87,7 +100,7 @@ final class LocalRuntime {
             try await Task.sleep(for: .milliseconds(200))
             if await reachable() { return }
         }
-        throw NovaError("NOVA couldn’t start Ollama. Run scripts/serve-local.sh in Terminal to see the server error.")
+        throw RovaError("Rova couldn’t start Ollama. Run scripts/serve-local.sh in Terminal to see the server error.")
     }
 
     func shutdown() {

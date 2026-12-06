@@ -4,7 +4,7 @@ import Foundation
 @MainActor
 enum AutomationChecks {
     static func main() async throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("nova-tests-\(UUID())")
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("rova-tests-\(UUID())")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: folder) }
 
@@ -34,48 +34,48 @@ enum AutomationChecks {
             #"[{"action":"pressButton","value":"OK"}]"#
         ] {
             guard (try? AutomationPlan(source, file: file, app: nil)) == nil else {
-                throw NovaError("Unsafe workflow was accepted.")
+                throw RovaError("Unsafe workflow was accepted.")
             }
         }
 
         runner.start(try .init(AutomationPlan.example, file: file, app: nil))
         runner.stop()
         try await wait(for: runner)
-        guard runner.status == "Stopped" else { throw NovaError("Cancellation failed.") }
-        guard case .google(let query) = QuickAction.parse("Hi NOVA, search in Google C++ & Swift"),
+        guard runner.status == "Stopped" else { throw RovaError("Cancellation failed.") }
+        guard case .google(let query) = QuickAction.parse("Hi Rova, search in Google C++ & Swift"),
               let url = QuickAction.googleURL(query),
               url.absoluteString.contains("C%2B%2B"),
               URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first?.value == "C++ & Swift",
               case .coding(.claude, let prompt) = QuickAction.parse("Use Claude Code to run the tests"),
               prompt == "run the tests",
               CodingCLI.quote("don't $expand") == "'don'\"'\"'t $expand'" else {
-            throw NovaError("Quick-action routing or shell argument encoding failed.")
+            throw RovaError("Quick-action routing or shell argument encoding failed.")
         }
         guard case .recentGmail(10) = QuickAction.parse("In the Google, you open mail, click the mail and show me the 10 recent mail."),
               case .recentGmail(3) = QuickAction.parse("Show my last 3 emails."),
               case .help = QuickAction.parse("Hey no, what are the abilities you have?"),
               QuickAction.parse("Show my recent WhatsApp messages.") == nil else {
-            throw NovaError("Gmail or help request routing failed.")
+            throw RovaError("Gmail or help request routing failed.")
         }
         guard case .openWebsite(.gmail) = QuickAction.parse("Open Gmail."),
-              case .openWebsite(.hostinger) = QuickAction.parse("Hey Nova, open Hostinger dashboard."),
+              case .openWebsite(.hostinger) = QuickAction.parse("Hey Rova, open Hostinger dashboard."),
               case .openWebsite(.analytics) = QuickAction.parse("Open Google Analytics."),
               case .readChromePage = QuickAction.parse("Read the current Chrome tab."),
               QuickAction.parse("Open Google Analytics and show my last seven days of traffic.") == nil else {
-            throw NovaError("Chrome site or page command routing failed.")
+            throw RovaError("Chrome site or page command routing failed.")
         }
         guard case .youtube(let song) = QuickAction.parse("play fa fa funk sir song from youtube"),
               QuickAction.youtubeURL(song).flatMap(QuickAction.youtubeVideoID) == "slL2-2sNW_E",
-              case .youtube(let other) = QuickAction.parse("Hey Nova, play C++ & music on YouTube."),
+              case .youtube(let other) = QuickAction.parse("Hey Rova, play C++ & music on YouTube."),
               let search = QuickAction.youtubeURL(other),
               search.host == "www.youtube.com", search.path == "/results",
               URLComponents(url: search, resolvingAgainstBaseURL: false)?.queryItems?.first?.value == "C++ & music",
               QuickAction.parse("Play football on the TV") == nil else {
-            throw NovaError("YouTube playback request routing failed.")
+            throw RovaError("YouTube playback request routing failed.")
         }
-        for input in ["Search hosting", "Open Chrome and search for hosting", "Hi Nova, open Google Chrome. Search hosting"] {
+        for input in ["Search hosting", "Open Chrome and search for hosting", "Hi Rova, open Google Chrome. Search hosting"] {
             guard case .google(let query) = QuickAction.parse(input), query == "hosting" else {
-                throw NovaError("Chrome search routing failed for \(input).")
+                throw RovaError("Chrome search routing failed for \(input).")
             }
         }
         guard case .google(let hostinger) = QuickAction.parse("Open the Chrome and search Hostinger."),
@@ -89,40 +89,65 @@ enum AutomationChecks {
               URLComponents(url: email.url!, resolvingAgainstBaseURL: false)?.queryItems?.last?.value == "A & B",
               case .openChrome = QuickAction.parse("Open the Chrome."),
               case .openChrome = QuickAction.parse("Open Chrome."),
-              case .openChrome = QuickAction.parse("Hey Nova, open Google Chrome!"),
+              case .openChrome = QuickAction.parse("Hey Rova, open Google Chrome!"),
               QuickAction.parse("How do I open Chrome?") == nil,
               QuickAction.parse("Open Chrome settings") == nil else {
-            throw NovaError("Chrome command routing failed.")
+            throw RovaError("Chrome command routing failed.")
         }
-        guard WakePhrase.request(in: "Hey, Nova!") == "",
-              WakePhrase.request(in: "Hey, Nova. Hey, Nova.") == "",
-              WakePhrase.request(in: "Hey, Nova. Hey, Nova. Open the Chrome and search Hostinger.") ==
+        guard WakePhrase.request(in: "Hey, Rova!") == "",
+              WakePhrase.request(in: "Hey, Rova. Hey, Rova.") == "",
+              WakePhrase.request(in: "Hey, Rova. Hey, Rova. Open the Chrome and search Hostinger.") ==
                 "Open the Chrome and search Hostinger.",
-              WakePhrase.request(in: "Nova, open chat") == "open chat",
-              WakePhrase.request(in: "ஹே, நோவா. வணக்கம்") == "வணக்கம்",
-              WakePhrase.request(in: "I asked Nova yesterday") == nil,
-              WakePhrase.request(in: "Novation") == nil else {
-            throw NovaError("Wake-word matching failed.")
+              WakePhrase.request(in: "Rova, open chat") == "open chat",
+              WakePhrase.request(in: "Hey Rover, what's the time?") == "what's the time?",
+              WakePhrase.request(in: "Rovers won the match") == nil,
+              WakePhrase.request(in: "ஹே, ரோவா. வணக்கம்") == "வணக்கம்",
+              WakePhrase.request(in: "I asked Rova yesterday") == nil,
+              WakePhrase.request(in: "Rovaniemi") == nil,
+              // How the speech engine actually writes "Hey Rova" for different voices.
+              WakePhrase.request(in: "He Rova.") == "",
+              WakePhrase.request(in: "Here Rova, play believer on YouTube.") == "play believer on YouTube.",
+              WakePhrase.request(in: "Here over OpenNote.") == "OpenNote.",
+              WakePhrase.request(in: "Hereover, play believer on YouTube.") == "play believer on YouTube.",
+              WakePhrase.request(in: "He rover open notes.") == "open notes.",
+              WakePhrase.request(in: "herova") == "",
+              WakePhrase.request(in: "ஹேரோவா மணி என்ன") == "மணி என்ன",
+              WakePhrase.request(in: "However, play believer on YouTube.") == nil,
+              WakePhrase.request(in: "Here is the report") == nil,
+              WakePhrase.isNoise("[BLANK_AUDIO]"), WakePhrase.isNoise(" Thank you."), WakePhrase.isNoise("(music)"),
+              !WakePhrase.isNoise("open notes") else {
+            throw RovaError("Wake-word matching failed.")
+        }
+        // A room with steady background noise: speech must still end when the speaker stops.
+        let room = SpeechBuffer(rate: 1_000)
+        func feed(_ level: Float, _ milliseconds: Int) {
+            let block = Array(repeating: level, count: 50)
+            for _ in 0..<(milliseconds / 50) { block.withUnsafeBufferPointer { room.append($0) } }
+        }
+        feed(0.02, 1_000); feed(0.3, 600); feed(0.02, 1_500)
+        guard let heard = room.take(), (1_800...2_200).contains(heard.count) else {
+            throw RovaError("Background noise kept the wake listener from hearing the end of speech.")
         }
         let audio = SpeechBuffer(rate: 1_000)
+        Array(repeating: Float(0), count: 300).withUnsafeBufferPointer { audio.append($0) }
         let speech = Array(repeating: Float(0.25), count: 350)
         let pause = Array(repeating: Float(0), count: 800)
         let silence = Array(repeating: Float(0), count: 2_000)
         speech.withUnsafeBufferPointer { audio.append($0) }
         pause.withUnsafeBufferPointer { audio.append($0) }
         guard audio.take() == nil, audio.hasSpeech else {
-            throw NovaError("A short pause split the spoken request.")
+            throw RovaError("A short pause split the spoken request.")
         }
         speech.withUnsafeBufferPointer { audio.append($0) }
         silence.withUnsafeBufferPointer { audio.append($0) }
-        guard audio.take()?.count == 3_500 else { throw NovaError("Speech after the pause was clipped.") }
+        guard audio.take()?.count == 3_750 else { throw RovaError("Speech after the pause was clipped.") }
 
         // Simulate a new phrase arriving while the first clip is being decoded.
         speech.withUnsafeBufferPointer { audio.append($0) }
         silence.withUnsafeBufferPointer { audio.append($0) }
         guard audio.take()?.count == 2_350, !audio.hasSpeech,
               WakePhrase.endsSession("Stop listening."), !WakePhrase.endsSession("close Chrome") else {
-            throw NovaError("Hands-free follow-up or close-command handling failed.")
+            throw RovaError("Hands-free follow-up or close-command handling failed.")
         }
         let payload = "--dangerously-skip-permissions ' ; $(printf injected)"
         let launcher = folder.appendingPathComponent("launcher.sh")
@@ -140,7 +165,7 @@ enum AutomationChecks {
             invocation.waitUntilExit()
             guard invocation.terminationStatus == 0,
                   String(data: output.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) == payload else {
-                throw NovaError("The coding prompt did not survive as a single literal shell argument.")
+                throw RovaError("The coding prompt did not survive as a single literal shell argument.")
             }
         }
         print("Passed JSON checks, Swift syntax checks, replay, cancellation, and unsafe-plan rejection, and literal CLI argument handling.")
@@ -150,14 +175,14 @@ enum AutomationChecks {
         runner.start(plan)
         try await wait(for: runner)
         guard runner.status == status else {
-            throw NovaError("Expected \(status), got \(runner.status): \(runner.events)")
+            throw RovaError("Expected \(status), got \(runner.status): \(runner.events)")
         }
     }
 
     private static func wait(for runner: AutomationRunner) async throws {
         let deadline = ContinuousClock.now + .seconds(20)
         while runner.running {
-            guard ContinuousClock.now < deadline else { throw NovaError("Automation test timed out.") }
+            guard ContinuousClock.now < deadline else { throw RovaError("Automation test timed out.") }
             try await Task.sleep(for: .milliseconds(20))
         }
     }

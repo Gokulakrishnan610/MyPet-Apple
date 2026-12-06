@@ -1,4 +1,4 @@
-# NOVA project status: Mac and iPhone
+# Rova project status: Mac and iPhone
 
 Code state as of 10 November 2026.
 
@@ -21,11 +21,11 @@ Code state as of 10 November 2026.
 | Apple on-device model | Built; helper tested | Built |
 | Dictation and spoken replies | Built | Built |
 | Photo questions or photo text | Built | Built (text) |
-| "Hey Nova" | Built | Partly working, accuracy needs work |
+| "Hey Rova" | Built | Partly working, accuracy needs work |
 | Pet | Built | Built |
 | Floating pet over other apps | Yes (desktop pet) | Not allowed by iOS |
 | Chat history with retention | History, no retention setting | Built |
-| Alarms and timers | No | Built; listed inside NOVA, not in Clock |
+| Alarms and timers | No | Built; listed inside Rova, not in Clock |
 | Reminders and calendar | No | Built |
 | Live Activity / ongoing notification | Not applicable | Verified with the test button |
 | Computer agent (automation) | Built | Controls Mac: built |
@@ -34,7 +34,7 @@ Code state as of 10 November 2026.
 | Mac-aware model suggestions | Built | No |
 | Web search for the phone | Built | Built |
 
-## Computer connection (NovaLink)
+## Computer connection (RovaLink)
 
 | Item | State |
 |---|---|
@@ -52,12 +52,12 @@ Code state as of 10 November 2026.
 ### Mac
 - Test the agent when started from a phone, a remote Ollama server, and the Apple model option inside the app.
 - Developer ID signing and notarisation (builds are signed ad hoc).
-- NOVA's own model engine: a llama.cpp trial ran the existing model files at about Ollama's speed. It is not part of the app.
+- Rova's own model engine: a llama.cpp trial ran the existing model files at about Ollama's speed. It is not part of the app.
 - Smoother live screen streaming and splitting large tasks automatically.
 
 ### iPhone
 - Reinstall the latest build and check alarms, history, QR pairing, Mac Agent and live view.
-- Improve "Hey Nova" accuracy.
+- Improve "Hey Rova" accuracy.
 - Hide buttons a computer does not support (needed for Windows).
 - Downloadable models that run on the phone.
 

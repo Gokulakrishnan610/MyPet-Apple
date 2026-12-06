@@ -7,7 +7,7 @@ from threading import Event, Thread
 import time
 from urllib.request import Request, urlopen
 
-base = os.environ.get("NOVA_BENCH_URL", "http://127.0.0.1:11434")
+base = os.environ.get("ROVA_BENCH_URL", "http://127.0.0.1:11434")
 models = sys.argv[1:] or ["qwen2.5:1.5b", "qwen3:1.7b"]
 cases = [
     ("english", "Give two short tips for organizing a Downloads folder.", False),

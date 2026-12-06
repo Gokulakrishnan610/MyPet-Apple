@@ -175,7 +175,7 @@ enum TaskPlanner {
             "required": ["steps"],
         ]
         let instructions = """
-            You turn a complex user request into ordered steps for NOVA, a Mac assistant. Break complex tasks into clear sub-tasks. Return JSON only.
+            You turn a complex user request into ordered steps for Rova, a Mac assistant. Break complex tasks into clear sub-tasks. Return JSON only.
             Skills:
             youtube: play a song or video on YouTube. input = the song or video name.
             shop: find product prices on a store. input = product name only. store = amazon.in, amazon.com, flipkart.com, or compare.
@@ -245,7 +245,7 @@ enum TaskPlanner {
 
     static func classify(_ raw: String) -> PlanStep? {
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-        for lead in [#"(?i)^(?:then|and|also|next|after that),?\s+"#, #"(?i)^(?:hey |hi |ok )?nova,?\s*"#,
+        for lead in [#"(?i)^(?:then|and|also|next|after that),?\s+"#, #"(?i)^(?:hey |hi |ok )?rova,?\s*"#,
                      #"(?i)^(?:please|can you|could you|would you|kindly)\s+"#] {
             text = text.replacingOccurrences(of: lead, with: "", options: .regularExpression)
         }
@@ -298,7 +298,7 @@ enum TaskPlanner {
         }
 
         // Everyday helpers
-        if lower.range(of: #"^(give me (my|the|a) |show (me )?(my|the) |start (my|the) )?(morning|daily) (briefing|brief|summary)$|^brief me$|^what'?s my day( look like)?\??$|^(good morning|kaalai vanakkam)( nova)?$"#, options: .regularExpression) != nil {
+        if lower.range(of: #"^(give me (my|the|a) |show (me )?(my|the) |start (my|the) )?(morning|daily) (briefing|brief|summary)$|^brief me$|^what'?s my day( look like)?\??$|^(good morning|kaalai vanakkam)( rova)?$"#, options: .regularExpression) != nil {
             return PlanStep(skill: .briefing, input: "today")
         }
         if lower.range(of: #"^(what'?s|what is|show|read|check|tell me)?\s*(on )?(my |the )?(calendar|schedule|events|meetings|agenda)( for| on)?( today| tomorrow)?\??$|^(do i have|any) (meetings|events)( today| tomorrow)?\??$"#, options: .regularExpression) != nil,
@@ -313,7 +313,7 @@ enum TaskPlanner {
         if Watchers.parse(text) != nil {
             return PlanStep(skill: .watch, input: text)
         }
-        if lower.range(of: #"^(give me |show (me )?)?(my |a |the )?(weekly|week'?s) (summary|report|recap)$|^what did (you|nova|we) do this week\??$|^weekly summary$"#, options: .regularExpression) != nil {
+        if lower.range(of: #"^(give me |show (me )?)?(my |a |the )?(weekly|week'?s) (summary|report|recap)$|^what did (you|rova|we) do this week\??$|^weekly summary$"#, options: .regularExpression) != nil {
             return PlanStep(skill: .weekly, input: "7")
         }
         if lower.range(of: #"^undo (the |my )?(last )?(clean[- ]?up|tidy|sort)"#, options: .regularExpression) != nil {
@@ -481,7 +481,7 @@ enum TaskPlanner {
             "required": ["steps"],
         ]
         let instructions = """
-            You turn a user's request into ordered steps for NOVA, a Mac assistant. Return JSON only.
+            You turn a user's request into ordered steps for Rova, a Mac assistant. Return JSON only.
             Skills:
             youtube: play a song or video on YouTube. input = the song or video name.
             shop: find product prices on a store. input = product name only. store = amazon.in, amazon.com, flipkart.com, or compare.
@@ -523,7 +523,7 @@ enum TaskPlanner {
     }
 }
 
-/// NOVA never types passwords, passcodes or payment details, even when the user includes them in a request.
+/// Rova never types passwords, passcodes or payment details, even when the user includes them in a request.
 enum Credentials {
     private static let secretAfterLabel = #"(?i)\b(password|passwd|pwd|passcode|pass code|pin|otp|one[- ]time code|verification code|2fa code|cvv|cvc|security code|api key|secret key|token)\b(\s*(?:is|=|:|-)\s*|\s+)(["']?)([^\s"',]{3,})\3"#
     private static let cardNumber = #"\b(?:\d[ -]?){13,19}\b"#

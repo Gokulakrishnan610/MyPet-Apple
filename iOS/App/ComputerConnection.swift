@@ -10,20 +10,20 @@ final class MacLinkModel: ObservableObject {
     @Published var results: [NWBrowser.Result] = []
     @Published var selected: NWEndpoint?
     @Published var code = ""
-    @Published var jobs: [NovaLink.Job] = []
+    @Published var jobs: [RovaLink.Job] = []
     @Published var notice = ""
     @Published var connected = false
-    @Published var models: [NovaLink.ModelInfo] = []
-    @Published var runtime: NovaLink.RuntimeInfo?
+    @Published var models: [RovaLink.ModelInfo] = []
+    @Published var runtime: RovaLink.RuntimeInfo?
     @Published var allowsControl = false
     private var browser: NWBrowser?
-    private var pairing: NovaLink.Pairing?
+    private var pairing: RovaLink.Pairing?
     private var linkID = UUID()
     private var revision = 0
 
     func browse() {
         guard browser == nil else { return }
-        let browser = NWBrowser(for: .bonjour(type: NovaLink.service, domain: nil), using: .tcp)
+        let browser = NWBrowser(for: .bonjour(type: RovaLink.service, domain: nil), using: .tcp)
         browser.browseResultsChangedHandler = { [weak self] results, _ in
             Task { @MainActor in
                 guard self?.browser === browser else { return }
@@ -34,7 +34,7 @@ final class MacLinkModel: ObservableObject {
             Task { @MainActor in
                 guard self?.browser === browser else { return }
                 if case .failed(let error) = state { self?.notice = error.localizedDescription }
-                if case .waiting = state { self?.notice = "Check NOVA’s Local Network permission and Wi-Fi." }
+                if case .waiting = state { self?.notice = "Check Rova’s Local Network permission and Wi-Fi." }
             }
         }
         self.browser = browser
@@ -48,7 +48,7 @@ final class MacLinkModel: ObservableObject {
     }
 
     func connect() async {
-        guard selected != nil, let pair = NovaLink.Pairing(code: code) else {
+        guard selected != nil, let pair = RovaLink.Pairing(code: code) else {
             notice = "Select your Mac and paste its pairing code."
             return
         }
@@ -64,8 +64,8 @@ final class MacLinkModel: ObservableObject {
 
     /// Connects from a scanned QR link. Picks the Mac named in the link, or the only Mac found nearby.
     func connect(scanned text: String) async {
-        guard let pair = NovaLink.parsePairing(text) else {
-            notice = "That QR code is not a NOVA pairing code."
+        guard let pair = RovaLink.parsePairing(text) else {
+            notice = "That QR code is not a Rova pairing code."
             return
         }
         notice = "Looking for your Mac…"
@@ -97,23 +97,23 @@ final class MacLinkModel: ObservableObject {
     }
 
     func windowSnapshot() async throws -> Data? {
-        guard connected, let endpoint = selected, let pairing else { throw NovaLink.LinkError.frame }
+        guard connected, let endpoint = selected, let pairing else { throw RovaLink.LinkError.frame }
         let currentLink = linkID
-        let request = NovaLink.Request(token: pairing.token, operation: .snapshot)
-        let reply = try await NovaLink.exchange(request, endpoint: endpoint, pairing: pairing)
+        let request = RovaLink.Request(token: pairing.token, operation: .snapshot)
+        let reply = try await RovaLink.exchange(request, endpoint: endpoint, pairing: pairing)
         guard currentLink == linkID else { throw CancellationError() }
         if let error = reply.error { throw NSError(domain: error, code: 1, userInfo: [NSLocalizedDescriptionKey: error]) }
         return reply.snapshot
     }
 
     @discardableResult
-    func request(_ operation: NovaLink.Request.Operation, id: UUID? = nil,
-                 action: NovaLink.Action? = nil, prompt: String? = nil) async -> Bool {
+    func request(_ operation: RovaLink.Request.Operation, id: UUID? = nil,
+                 action: RovaLink.Action? = nil, prompt: String? = nil) async -> Bool {
         guard let endpoint = selected, let pairing else { return false }
         let currentLink = linkID
         do {
-            let request = NovaLink.Request(token: pairing.token, operation: operation, id: id, action: action, prompt: prompt)
-            let reply = try await NovaLink.exchange(request, endpoint: endpoint, pairing: pairing)
+            let request = RovaLink.Request(token: pairing.token, operation: operation, id: id, action: action, prompt: prompt)
+            let reply = try await RovaLink.exchange(request, endpoint: endpoint, pairing: pairing)
             guard !Task.isCancelled, currentLink == linkID else { return false }
             if reply.revision >= revision {
                 revision = reply.revision
@@ -133,18 +133,18 @@ final class MacLinkModel: ObservableObject {
 
 struct ComputerConnection: View {
     @ObservedObject var model: MacLinkModel
-    @SceneStorage("nova.mac.draft") private var draft = ""
+    @SceneStorage("rova.mac.draft") private var draft = ""
     @State private var sending = false
     @State private var pendingID: UUID?
     @State private var pendingDraft = ""
-    @State private var selectedApp = NovaLink.supportedApps[0]
-    @State private var pendingAction = NovaLink.Action.chat
+    @State private var selectedApp = RovaLink.supportedApps[0]
+    @State private var pendingAction = RovaLink.Action.chat
     @State private var scanning = false
 
     var body: some View {
         Form {
             if model.connected {
-                Section("Mac NOVA") {
+                Section("Mac Rova") {
                     NavigationLink { MacChatView(model: model) } label: { Label("Mac Chat", systemImage: "bubble.left.and.bubble.right") }
                     NavigationLink { jobForm(.search) } label: { Label("Public Web Search", systemImage: "magnifyingglass") }
                     NavigationLink { MacAgentView(model: model) } label: { Label("Mac Agent (Automation)", systemImage: "cursorarrow.motionlines") }
@@ -156,14 +156,14 @@ struct ComputerConnection: View {
                 Section("Pair with a Mac") {
                     Button("Scan QR code from your Mac", systemImage: "qrcode.viewfinder") { scanning = true }
                         .disabled(sending)
-                    Text("On the Mac, open NOVA → Computer Connection, then choose Start Sharing. Point the camera at the QR code.")
+                    Text("On the Mac, open Rova → Computer Connection, then choose Start Sharing. Point the camera at the QR code.")
                         .font(.footnote)
                 }
                 Section("Connection check") {
                     LabeledContent("Macs found on this Wi‑Fi", value: "\(model.results.count)")
                     ForEach(model.results, id: \.endpoint) { Text(name($0.endpoint)).font(.footnote) }
                     if model.results.isEmpty {
-                        Text("None found. Make sure the Mac has pressed Start Sharing, both devices are on the same Wi‑Fi, and Local Network is allowed for NOVA in iOS Settings → Privacy & Security → Local Network.")
+                        Text("None found. Make sure the Mac has pressed Start Sharing, both devices are on the same Wi‑Fi, and Local Network is allowed for Rova in iOS Settings → Privacy & Security → Local Network.")
                             .font(.footnote).foregroundStyle(.orange)
                     }
                     Button("Search again", systemImage: "arrow.clockwise") { model.pauseDiscovery(); model.browse() }
@@ -204,7 +204,7 @@ struct ComputerConnection: View {
                         }.ignoresSafeArea()
                     } else {
                         ContentUnavailableView("Camera unavailable", systemImage: "camera",
-                            description: Text("Allow camera access for NOVA in Settings, or enter the code instead."))
+                            description: Text("Allow camera access for Rova in Settings, or enter the code instead."))
                     }
                 }
                 .navigationTitle("Scan the Mac’s QR code")
@@ -216,7 +216,7 @@ struct ComputerConnection: View {
         .onDisappear { model.pauseDiscovery() }
     }
 
-    private func jobForm(_ kind: NovaLink.Action) -> some View {
+    private func jobForm(_ kind: RovaLink.Action) -> some View {
         Form {
             TextField(kind == .chat ? "Message the Mac" : "Search public websites", text: $draft, axis: .vertical)
             Button("Submit") {
@@ -228,7 +228,7 @@ struct ComputerConnection: View {
         .navigationTitle(kind == .chat ? "Mac Chat" : "Public Web Search")
     }
 
-    private func submit(_ text: String, kind: NovaLink.Action) {
+    private func submit(_ text: String, kind: RovaLink.Action) {
         let id = text == pendingDraft && kind == pendingAction ? (pendingID ?? UUID()) : UUID()
         pendingID = id
         pendingDraft = text
@@ -288,12 +288,12 @@ struct ComputerConnection: View {
 
     private func name(_ endpoint: NWEndpoint) -> String {
         if case .service(let name, _, _, _) = endpoint { return name }
-        return "Mac NOVA"
+        return "Mac Rova"
     }
 }
 
 
-extension NovaLink.Action {
+extension RovaLink.Action {
     var title: String {
         switch self {
         case .chat: return "Mac chat"
@@ -327,7 +327,7 @@ private struct LiveMacView: View {
                 Image(uiImage: image).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 8))
                     .accessibilityLabel("Live view of the paired Mac")
             } else {
-                Text("On your Mac, open NOVA → Computer Connection and choose Share Screen or Window.")
+                Text("On your Mac, open Rova → Computer Connection and choose Share Screen or Window.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             HStack {
@@ -424,14 +424,14 @@ private struct MacComposer: View {
 
 private struct MacChatView: View {
     @ObservedObject var model: MacLinkModel
-    @AppStorage("nova.autoRead") private var autoRead = false
-    @AppStorage("nova.voice") private var voiceID = ""
+    @AppStorage("rova.autoRead") private var autoRead = false
+    @AppStorage("rova.voice") private var voiceID = ""
     @State private var speaker = AVSpeechSynthesizer()
     @State private var sending = false
     @State private var spoken = Set<UUID>()
     @State private var spokeAloud = Set<UUID>()
 
-    private var chats: [NovaLink.Job] { model.jobs.filter { $0.action == .chat } }
+    private var chats: [RovaLink.Job] { model.jobs.filter { $0.action == .chat } }
 
     private func speak(_ text: String) {
         speaker.stopSpeaking(at: .immediate)
@@ -446,7 +446,7 @@ private struct MacChatView: View {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     if chats.isEmpty {
                         ContentUnavailableView("Chat with your Mac", systemImage: "desktopcomputer",
-                            description: Text("Ask a question, dictate it, or send text from a photo. Mac NOVA answers."))
+                            description: Text("Ask a question, dictate it, or send text from a photo. Mac Rova answers."))
                     }
                     ForEach(chats) { job in
                         VStack(alignment: .leading, spacing: 6) {
@@ -515,7 +515,7 @@ private struct MacAgentView: View {
     @ObservedObject var model: MacLinkModel
     @State private var sending = false
 
-    private var runs: [NovaLink.Job] { model.jobs.filter { $0.action == .automate } }
+    private var runs: [RovaLink.Job] { model.jobs.filter { $0.action == .automate } }
 
     var body: some View {
         List {
@@ -524,10 +524,10 @@ private struct MacAgentView: View {
                       systemImage: model.allowsControl ? "checkmark.shield.fill" : "lock.fill")
                     .foregroundStyle(model.allowsControl ? Color.green : Color.orange)
                 if !model.allowsControl {
-                    Text("On the Mac, open NOVA → Computer Connection and switch on “Allow my iPhone to control this Mac”.")
+                    Text("On the Mac, open Rova → Computer Connection and switch on “Allow my iPhone to control this Mac”.")
                         .font(.footnote)
                 }
-                Text("Tell the agent what to do, for example “Open Notes and write a shopping list”. It runs on the Mac with the same safety checks as Mac NOVA, and anything that sends, deletes or buys asks on the Mac first.")
+                Text("Tell the agent what to do, for example “Open Notes and write a shopping list”. It runs on the Mac with the same safety checks as Mac Rova, and anything that sends, deletes or buys asks on the Mac first.")
                     .font(.footnote)
             }
             Section("Live view of the Mac") { LiveMacView(model: model) }

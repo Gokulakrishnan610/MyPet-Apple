@@ -15,7 +15,7 @@ enum GmailInbox {
     @MainActor
     static func read(limit: Int) async throws -> String {
         guard let chrome = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") else {
-            throw NovaError("Install Google Chrome and sign in to Gmail there.")
+            throw RovaError("Install Google Chrome and sign in to Gmail there.")
         }
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = true
@@ -39,7 +39,7 @@ enum GmailInbox {
                 }
                 try await Task.sleep(for: .milliseconds(500))
             }
-            throw NovaError("I opened Gmail but couldn’t read the inbox rows. Sign in to the right Gmail account in Chrome, open Inbox, and retry.")
+            throw RovaError("I opened Gmail but couldn’t read the inbox rows. Sign in to the right Gmail account in Chrome, open Inbox, and retry.")
         }
         return try await withTaskCancellationHandler {
             try await worker.value
@@ -50,14 +50,14 @@ enum GmailInbox {
 
     private static func chromeScript(_ source: String, arguments: [String] = [], timeout: TimeInterval) throws -> String {
         do {
-            return try NovaTools.script(source, arguments: arguments, timeout: timeout)
+            return try RovaTools.script(source, arguments: arguments, timeout: timeout)
         } catch {
             let details = error.localizedDescription
             if details.contains("-1743") {
-                throw NovaError("Allow NOVA to control Google Chrome in System Settings → Privacy & Security → Automation, then retry.")
+                throw RovaError("Allow Rova to control Google Chrome in System Settings → Privacy & Security → Automation, then retry.")
             }
             if details.localizedCaseInsensitiveContains("JavaScript") {
-                throw NovaError("In Chrome, enable View → Developer → Allow JavaScript from Apple Events, then retry.")
+                throw RovaError("In Chrome, enable View → Developer → Allow JavaScript from Apple Events, then retry.")
             }
             throw error
         }

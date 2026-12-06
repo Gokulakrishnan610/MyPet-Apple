@@ -49,9 +49,9 @@ final class BrowserSession: NSObject, ObservableObject, WKNavigationDelegate {
             navigation = web.load(request)
         } else {
             navigation = web.loadHTMLString("""
-            <!doctype html><html lang="en"><meta charset="utf-8"><title>NOVA test fixture</title>
+            <!doctype html><html lang="en"><meta charset="utf-8"><title>Rova test fixture</title>
             <style>body{font:18px system-ui;padding:30px}input,button{font:inherit;padding:8px}</style>
-            <h1>NOVA checkout demo</h1><label>Project <input id="project"></label>
+            <h1>Rova checkout demo</h1><label>Project <input id="project"></label>
             <button id="preview">Preview</button><p id="result"></p>
             <script>document.querySelector('#preview').onclick = () => {
             document.querySelector('#result').textContent = 'Preview ready for ' + document.querySelector('#project').value
@@ -80,7 +80,7 @@ final class BrowserSession: NSObject, ObservableObject, WKNavigationDelegate {
                     }
                 }
                 try Task.checkCancellation()
-                if let failure { throw NovaError(failure) }
+                if let failure { throw RovaError(failure) }
                 result = plan.expected.isEmpty ? "Actions completed" : "Passed · expected text found"
             } catch is CancellationError {
                 result = "Stopped"
@@ -100,11 +100,11 @@ final class BrowserSession: NSObject, ObservableObject, WKNavigationDelegate {
         let deadline = ContinuousClock.now + .seconds(seconds)
         repeat {
             try Task.checkCancellation()
-            if let failure { throw NovaError(failure) }
+            if let failure { throw RovaError(failure) }
             if await condition() { return }
             try await Task.sleep(for: .milliseconds(160))
         } while ContinuousClock.now < deadline
-        throw NovaError("Timed out waiting for the page or expected text.")
+        throw RovaError("Timed out waiting for the page or expected text.")
     }
 
     private func interact(_ action: String, selector: String, value: String, move: Bool) async throws {
@@ -125,13 +125,13 @@ final class BrowserSession: NSObject, ObservableObject, WKNavigationDelegate {
             try Task.checkCancellation()
             guard let coordinates = point as? [Double], coordinates.count == 2,
                   let window = web.window, window.isKeyWindow, let screen = NSScreen.screens.first else {
-                throw NovaError("Keep the browser check window in front to move the Mac pointer.")
+                throw RovaError("Keep the browser check window in front to move the Mac pointer.")
             }
             let local = CGPoint(x: coordinates[0], y: web.isFlipped ? coordinates[1] : web.bounds.height - coordinates[1])
-            guard web.bounds.contains(local) else { throw NovaError("The control is outside the browser viewport.") }
+            guard web.bounds.contains(local) else { throw RovaError("The control is outside the browser viewport.") }
             let position = window.convertPoint(toScreen: web.convert(local, to: nil))
             guard CGWarpMouseCursorPosition(CGPoint(x: position.x, y: screen.frame.maxY - position.y)) == .success else {
-                throw NovaError("Could not move the Mac pointer.")
+                throw RovaError("Could not move the Mac pointer.")
             }
             try await Task.sleep(for: .milliseconds(240))
         }
@@ -156,7 +156,7 @@ final class BrowserSession: NSObject, ObservableObject, WKNavigationDelegate {
         let ok = try await web.callAsyncJavaScript(element + script,
                                                    arguments: ["selector": selector, "value": value],
                                                    in: nil, contentWorld: .defaultClient)
-        guard ok as? Bool == true else { throw NovaError("The page rejected the requested change.") }
+        guard ok as? Bool == true else { throw RovaError("The page rejected the requested change.") }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

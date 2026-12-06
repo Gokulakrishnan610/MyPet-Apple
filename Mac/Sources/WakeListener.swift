@@ -10,6 +10,9 @@ final class SpeechBuffer: @unchecked Sendable {
     private var silence = 0
     private var voiced = 0
     private var ready: [[Float]] = []
+    // Energy of recent audio blocks. The quietest one is the room's background level, so speech is judged
+    // against the room rather than a fixed level: in a room with a fan, speech still ends when you stop.
+    private var recent: [Float] = []
 
     init(rate: Int) { self.rate = rate }
 
@@ -18,8 +21,13 @@ final class SpeechBuffer: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         guard ready.count < 3 else { return }
-        let energy = samples.reduce(Float(0)) { $0 + $1 * $1 }
-        let audible = energy / Float(samples.count) > 0.0001
+        let energy = samples.reduce(Float(0)) { $0 + $1 * $1 } / Float(samples.count)
+        let background = recent.min() ?? 0
+        // The first quarter second only learns the room's level.
+        let warmedUp = recent.count * samples.count >= rate / 4
+        let audible = warmedUp && energy > max(0.0001, background * 4)
+        recent.append(energy)
+        if recent.count * samples.count > rate * 3 { recent.removeFirst() }
         if utterance.isEmpty && !audible {
             preroll.append(contentsOf: samples)
             if preroll.count > rate / 4 { preroll.removeFirst(preroll.count - rate / 4) }
@@ -32,7 +40,7 @@ final class SpeechBuffer: @unchecked Sendable {
         utterance.append(contentsOf: samples)
         silence = audible ? 0 : silence + samples.count
         if audible { voiced += samples.count }
-        if silence >= rate * 2 || utterance.count >= rate * 25 {
+        if silence >= rate * 6 / 5 || utterance.count >= rate * 25 {
             if voiced >= rate / 5 { ready.append(utterance) }
             utterance.removeAll(keepingCapacity: true)
             voiced = 0
@@ -75,7 +83,7 @@ final class WakeListener {
             do {
                 try decoder.checkAssets()
                 guard await AVCaptureDevice.requestAccess(for: .audio) else {
-                    throw NovaError("Allow NOVA’s microphone access in System Settings.")
+                    throw RovaError("Allow Rova’s microphone access in System Settings.")
                 }
                 try Task.checkCancellation()
                 var pending: [String] = []
@@ -91,17 +99,18 @@ final class WakeListener {
                             suspendInput()
                             try startInput()
                         }
-                        state(sessionActive ? "Listening for your request…" : "Listening for “Hey Nova”")
+                        state(sessionActive ? "Listening for your request…" : "Listening for “Hey Rova”")
                         if let source = buffer, let clip = source.take() {
                             state("Recognizing speech on this Mac…")
-                            let text = try await decoder.transcribe(clip, sampleRate: sampleRate, locale: locale(),
-                                                                    wakePhraseExpected: !sessionActive)
+                            let words = try await recognize(clip, locale: locale())
                             try Task.checkCancellation()
-                            if available(), buffer === source, !text.isEmpty,
-                               let words = WakePhrase.request(in: text) ?? (sessionActive ? text : nil) {
+                            if available(), buffer === source, let words {
                                 let wasActive = sessionActive
                                 sessionActive = true
-                                if !wasActive { activated() }
+                                if !wasActive {
+                                    NSSound(named: "Tink")?.play()
+                                    activated()
+                                }
                                 if idleOffered { idlePrompt(false) }
                                 keepListening()
 
@@ -134,6 +143,22 @@ final class WakeListener {
             }
             if generation == run { suspendInput(); task = nil }
         }
+    }
+
+    /// The words to act on in one clip of speech, or nil when it isn't meant for Rova.
+    /// The name is listened for in English, which the speech model knows best; in Tamil mode a request
+    /// said with it is then read again in Tamil.
+    private func recognize(_ clip: [Float], locale: String) async throws -> String? {
+        if sessionActive {
+            let text = try await decoder.transcribe(clip, sampleRate: sampleRate, locale: locale, wakePhraseExpected: false)
+            if WakePhrase.isNoise(text) { return nil }
+            return WakePhrase.request(in: text) ?? text
+        }
+        let english = try await decoder.transcribe(clip, sampleRate: sampleRate, locale: "en-US", wakePhraseExpected: true)
+        guard let words = WakePhrase.request(in: english) else { return nil }
+        guard locale == "ta-IN", !words.isEmpty else { return words }
+        let tamil = try await decoder.transcribe(clip, sampleRate: sampleRate, locale: locale, wakePhraseExpected: true)
+        return WakePhrase.request(in: tamil) ?? tamil
     }
 
     func keepListening() {
@@ -170,7 +195,7 @@ final class WakeListener {
         let format = input.outputFormat(forBus: 0)
         guard (8_000...192_000).contains(format.sampleRate), format.channelCount > 0,
               format.commonFormat == .pcmFormatFloat32, !format.isInterleaved else {
-            throw NovaError("NOVA could not use the current microphone format.")
+            throw RovaError("Rova could not use the current microphone format.")
         }
         let buffer = SpeechBuffer(rate: Int(format.sampleRate))
         input.installTap(onBus: 0, bufferSize: 1_024, format: format) { audio, _ in

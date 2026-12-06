@@ -31,9 +31,9 @@ struct BrowserView: View {
                 Button("Load Demo") {
                     actions.url = ""
                     field = "#project"
-                    value = "NOVA"
+                    value = "Rova"
                     button = "#preview"
-                    actions.expected = "Preview ready for NOVA"
+                    actions.expected = "Preview ready for Rova"
                     error = nil
                 }
                 .disabled(session.running)

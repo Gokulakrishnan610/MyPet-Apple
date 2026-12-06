@@ -3,7 +3,7 @@ import EventKit
 import FoundationModels
 import SwiftUI
 
-/// Records what NOVA actually did, so the chat can show it under the reply.
+/// Records what Rova actually did, so the chat can show it under the reply.
 final class ActionLog: @unchecked Sendable {
     private let lock = NSLock()
     private var entries: [String] = []
@@ -11,7 +11,7 @@ final class ActionLog: @unchecked Sendable {
     var items: [String] { lock.lock(); defer { lock.unlock() }; return entries }
 }
 
-struct NovaAlarmMetadata: AlarmMetadata {}
+struct RovaAlarmMetadata: AlarmMetadata {}
 
 enum PhoneAutomation {
     static let store = EKEventStore()
@@ -48,7 +48,7 @@ enum PhoneAutomation {
         date.formatted(date: .abbreviated, time: .shortened)
     }
 
-    static let labelsKey = "nova.alarmLabels"
+    static let labelsKey = "rova.alarmLabels"
 
     static func label(for id: UUID) -> String? {
         (UserDefaults.standard.dictionary(forKey: labelsKey) as? [String: String])?[id.uuidString]
@@ -65,13 +65,13 @@ enum PhoneAutomation {
         var state = manager.authorizationState
         if state == .notDetermined { state = try await manager.requestAuthorization() }
         guard state == .authorized else {
-            throw NSError(domain: "NOVA", code: 1, userInfo: [NSLocalizedDescriptionKey:
-                "Alarms are not allowed for NOVA. Turn them on in Settings → NOVA."])
+            throw NSError(domain: "Rova", code: 1, userInfo: [NSLocalizedDescriptionKey:
+                "Alarms are not allowed for Rova. Turn them on in Settings → Rova."])
         }
         let alert = AlarmPresentation.Alert(
             title: LocalizedStringResource(stringLiteral: label),
             stopButton: AlarmButton(text: "Stop", textColor: .white, systemImageName: "stop.circle"))
-        let attributes = AlarmAttributes<NovaAlarmMetadata>(
+        let attributes = AlarmAttributes<RovaAlarmMetadata>(
             presentation: AlarmPresentation(alert: alert), tintColor: .orange)
         let id = UUID()
         _ = try await manager.schedule(id: id, configuration: .alarm(schedule: .fixed(date), attributes: attributes))
@@ -99,7 +99,7 @@ struct SetAlarmTool: Tool {
         do {
             try await PhoneAutomation.schedule(at: date, label: label)
             log.add("Alarm “\(label)” set for \(PhoneAutomation.describe(date))")
-            return "Alarm set for \(PhoneAutomation.describe(date)). It will ring like a Clock alarm and is listed in NOVA Settings → Alarms and timers, not in the Clock app."
+            return "Alarm set for \(PhoneAutomation.describe(date)). It will ring like a Clock alarm and is listed in Rova Settings → Alarms and timers, not in the Clock app."
         } catch {
             return "The alarm could not be set: \(error.localizedDescription)"
         }
@@ -148,7 +148,7 @@ struct AddReminderTool: Tool {
     func call(arguments: Arguments) async throws -> String {
         do {
             guard try await PhoneAutomation.store.requestFullAccessToReminders() else {
-                return "Reminders access is off. Ask the user to allow it in Settings → NOVA."
+                return "Reminders access is off. Ask the user to allow it in Settings → Rova."
             }
             let reminder = EKReminder(eventStore: PhoneAutomation.store)
             reminder.title = arguments.title
@@ -190,7 +190,7 @@ struct AddEventTool: Tool {
         guard (5...1440).contains(arguments.minutes) else { return "The length must be between 5 and 1440 minutes." }
         do {
             guard try await PhoneAutomation.store.requestFullAccessToEvents() else {
-                return "Calendar access is off. Ask the user to allow it in Settings → NOVA."
+                return "Calendar access is off. Ask the user to allow it in Settings → Rova."
             }
             let event = EKEvent(eventStore: PhoneAutomation.store)
             event.title = arguments.title

@@ -43,7 +43,7 @@ struct AutomationPlan {
         guard source.utf8.count <= 8_192,
               let rows = (try? JSONSerialization.jsonObject(with: Data(source.utf8))) as? [[String: String]],
               (1...12).contains(rows.count) else {
-            throw NovaError("Enter a JSON array with 1–12 steps and string fields only.")
+            throw RovaError("Enter a JSON array with 1–12 steps and string fields only.")
         }
         let steps: [Step] = try rows.enumerated().map { index, row in
             let value = row["value"] ?? ""
@@ -57,7 +57,7 @@ struct AutomationPlan {
             case ("assertButton", 2) where validValue: return .assertButton(value)
             case ("movePointer", 2) where validValue: return .movePointer(value)
             case ("pressButton", 2) where validValue: return .pressButton(value)
-            default: throw NovaError("Step \(index + 1) has an unsupported action or field.")
+            default: throw RovaError("Step \(index + 1) has an unsupported action or field.")
             }
         }
 
@@ -65,17 +65,17 @@ struct AutomationPlan {
         for step in steps {
             if case .openApp = step { launched = true }
             if step.usesAccessibility && !launched {
-                throw NovaError("Place openApp before any desktop button step.")
+                throw RovaError("Place openApp before any desktop button step.")
             }
         }
         let needsFile = steps.contains(where: \.usesFile)
-        if needsFile && file == nil { throw NovaError("Choose the file to test.") }
+        if needsFile && file == nil { throw RovaError("Choose the file to test.") }
 
         var identifier: String?
         if launched {
             guard let app, let bundle = Bundle(url: app), let id = bundle.bundleIdentifier,
                   id != Bundle.main.bundleIdentifier else {
-                throw NovaError("Choose an installed application other than NOVA.")
+                throw RovaError("Choose an installed application other than Rova.")
             }
             identifier = id
         }
@@ -99,7 +99,7 @@ final class AutomationRunner: ObservableObject {
         events = []
         if plan.steps.contains(where: \.usesAccessibility) && !AXIsProcessTrusted() {
             status = "Accessibility permission required"
-            events = ["Enable Accessibility for NOVA before starting desktop button steps."]
+            events = ["Enable Accessibility for Rova before starting desktop button steps."]
             return
         }
         running = true
@@ -133,30 +133,30 @@ final class AutomationRunner: ObservableObject {
             switch step {
             case .checkJSON:
                 guard let data, (try? JSONSerialization.jsonObject(with: data, options: .fragmentsAllowed)) != nil else {
-                    throw NovaError("Step \(index + 1): the selected file is not valid JSON.")
+                    throw RovaError("Step \(index + 1): the selected file is not valid JSON.")
                 }
             case .checkSwift:
-                guard let data else { throw NovaError("Choose a Swift source file.") }
+                guard let data else { throw RovaError("Choose a Swift source file.") }
                 try await syntax.check(data)
             case .containsText(let value):
                 guard let data, let text = String(data: data, encoding: .utf8), text.contains(value) else {
-                    throw NovaError("Step \(index + 1): expected text was not found in the UTF-8 file.")
+                    throw RovaError("Step \(index + 1): expected text was not found in the UTF-8 file.")
                 }
             case .openApp:
                 guard let app = plan.app, Bundle(url: app)?.bundleIdentifier == plan.appIdentifier else {
-                    throw NovaError("The selected application changed after review.")
+                    throw RovaError("The selected application changed after review.")
                 }
                 let config = NSWorkspace.OpenConfiguration()
                 config.activates = true
                 let runningApp = try await NSWorkspace.shared.openApplication(at: app, configuration: config)
                 guard runningApp.bundleURL?.standardizedFileURL.resolvingSymlinksInPath().path == app.path,
                       runningApp.bundleIdentifier == plan.appIdentifier else {
-                    throw NovaError("macOS opened a different copy of the selected application.")
+                    throw RovaError("macOS opened a different copy of the selected application.")
                 }
                 target = runningApp
             case .assertButton(let label), .movePointer(let label), .pressButton(let label):
                 guard let target, NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier else {
-                    throw NovaError("The selected app must stay in the foreground during desktop steps.")
+                    throw RovaError("The selected app must stay in the foreground during desktop steps.")
                 }
                 let app = AXUIElementCreateApplication(target.processIdentifier)
                 AXUIElementSetMessagingTimeout(app, 0.15)
@@ -164,17 +164,17 @@ final class AutomationRunner: ObservableObject {
                 try Task.checkCancellation()
                 guard AXIsProcessTrusted(),
                       NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier else {
-                    throw NovaError("Desktop permission or focus changed before the action.")
+                    throw RovaError("Desktop permission or focus changed before the action.")
                 }
                 guard let currentWindow = attribute(app, kAXFocusedWindowAttribute),
                       CFEqual(currentWindow, window) else {
-                    throw NovaError("The focused window changed before the action.")
+                    throw RovaError("The focused window changed before the action.")
                 }
                 if case .movePointer = step { try movePointer(to: button) }
                 if case .pressButton = step {
                     guard attribute(button, kAXEnabledAttribute) as? Bool == true,
                           AXUIElementPerformAction(button, kAXPressAction as CFString) == .success else {
-                        throw NovaError("The selected button could not be pressed.")
+                        throw RovaError("The selected button could not be pressed.")
                     }
                 }
             }
@@ -190,14 +190,14 @@ final class AutomationRunner: ObservableObject {
 
     private static func readTestFile(_ url: URL) throws -> Data {
         let fd = open(url.path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
-        guard fd >= 0 else { throw NovaError("Could not open the selected test file.") }
+        guard fd >= 0 else { throw RovaError("Could not open the selected test file.") }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         var metadata = stat()
         let limit = 1_048_576
         guard fstat(fd, &metadata) == 0, (metadata.st_mode & S_IFMT) == S_IFREG,
               metadata.st_size <= limit,
               let data = try handle.read(upToCount: limit + 1), data.count <= limit else {
-            throw NovaError("Choose a regular test file no larger than 1 MiB.")
+            throw RovaError("Choose a regular test file no larger than 1 MiB.")
         }
         return data
     }
@@ -209,7 +209,7 @@ final class AutomationRunner: ObservableObject {
 
     private func findButton(_ label: String, in app: AXUIElement) async throws -> (CFTypeRef, AXUIElement) {
         guard let focused = attribute(app, kAXFocusedWindowAttribute), CFGetTypeID(focused) == AXUIElementGetTypeID() else {
-            throw NovaError("The selected app has no focused accessible window.")
+            throw RovaError("The selected app has no focused accessible window.")
         }
         var queue = [focused as! AXUIElement]
         var matches: [AXUIElement] = []
@@ -218,7 +218,7 @@ final class AutomationRunner: ObservableObject {
         while let element = queue.popLast() {
             try Task.checkCancellation()
             guard ContinuousClock.now < deadline, visited.count < 250 else {
-                throw NovaError("The accessible window was too large or slow to match safely.")
+                throw RovaError("The accessible window was too large or slow to match safely.")
             }
             guard visited.insert(element).inserted else { continue }
             if attribute(element, kAXRoleAttribute) as? String == kAXButtonRole,
@@ -226,36 +226,36 @@ final class AutomationRunner: ObservableObject {
                    attribute(element, $0) as? String == label
                }) {
                 matches.append(element)
-                if matches.count > 1 { throw NovaError("More than one button matched “\(label)”.") }
+                if matches.count > 1 { throw RovaError("More than one button matched “\(label)”.") }
             }
             let children = attribute(element, kAXChildrenAttribute) as? [AXUIElement] ?? []
             guard queue.count + children.count <= 500 else {
-                throw NovaError("The accessible window has too many controls to match safely.")
+                throw RovaError("The accessible window has too many controls to match safely.")
             }
             queue.append(contentsOf: children)
             await Task.yield()
         }
-        guard let match = matches.first else { throw NovaError("No button matched “\(label)” in the focused window.") }
+        guard let match = matches.first else { throw RovaError("No button matched “\(label)” in the focused window.") }
         return (focused, match)
     }
 
     private func movePointer(to button: AXUIElement) throws {
         guard let position = attribute(button, kAXPositionAttribute), CFGetTypeID(position) == AXValueGetTypeID(),
               let size = attribute(button, kAXSizeAttribute), CFGetTypeID(size) == AXValueGetTypeID() else {
-            throw NovaError("The button has no visible position.")
+            throw RovaError("The button has no visible position.")
         }
         var point = CGPoint.zero
         var dimensions = CGSize.zero
         guard AXValueGetValue(position as! AXValue, .cgPoint, &point),
               AXValueGetValue(size as! AXValue, .cgSize, &dimensions),
               dimensions.width > 0, dimensions.height > 0 else {
-            throw NovaError("The button bounds are invalid.")
+            throw RovaError("The button bounds are invalid.")
         }
         let center = CGPoint(x: point.x + dimensions.width / 2, y: point.y + dimensions.height / 2)
         var count: UInt32 = 0
         guard CGGetDisplaysWithPoint(center, 0, nil, &count) == .success, count > 0,
               CGWarpMouseCursorPosition(center) == .success else {
-            throw NovaError("The button is outside the visible displays.")
+            throw RovaError("The button is outside the visible displays.")
         }
     }
 }

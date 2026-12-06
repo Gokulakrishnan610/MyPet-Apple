@@ -2,15 +2,15 @@ import AppKit
 import CoreServices
 import Foundation
 
-/// The `novactl` tool layer. The NOVA binary runs it headlessly as `NOVA tool <name> [args…]`.
+/// The `rovactl` tool layer. The Rova binary runs it headlessly as `Rova tool <name> [args…]`.
 /// Every tool prints one JSON object. The tool layer is brain-agnostic: Claude Code, Codex or a local
 /// model can drive it through any shell.
-enum NovaTools {
-    static let agentFolder = URL.applicationSupportDirectory.appending(path: "NOVA/agent", directoryHint: .isDirectory)
+enum RovaTools {
+    static let agentFolder = URL.applicationSupportDirectory.appending(path: "Rova/agent", directoryHint: .isDirectory)
     static var stopFile: URL { agentFolder.appending(path: "STOP") }
     static var shotsFolder: URL { agentFolder.appending(path: "shots", directoryHint: .isDirectory) }
 
-    /// Human-readable manual. Shown by `novactl help` and given to the brain as its tool guide.
+    /// Human-readable manual. Shown by `rovactl help` and given to the brain as its tool guide.
     static let manual = """
         OBSERVE
           screenshot                    Capture the screen to a JPEG. Read the printed path to see it. Pixels = click points.
@@ -279,7 +279,7 @@ enum NovaTools {
             let code = try a.text(0, "code")
             if code.range(of: #"(?i)password|passwd|type\s*=\s*['"]?password|autocomplete\s*=\s*['"]?(current|new)-password|one-time-code|cc-number|cardnumber|cvc|cvv"#, options: .regularExpression) != nil,
                code.range(of: #"(?i)\.value\s*=|setRangeText|execCommand|insertText|dispatchEvent|\.click\(|submit"#, options: .regularExpression) != nil {
-                throw ToolInput.Failure("NOVA does not fill or submit password, code or card fields. Ask the user to do that step.")
+                throw ToolInput.Failure("Rova does not fill or submit password, code or card fields. Ask the user to do that step.")
             }
             return ["result": try browserJS(code, browser: a.flags["browser"])]
         case "browser_text":
@@ -318,7 +318,7 @@ enum NovaTools {
             return ["approved": confirm(try a.text(0, "question"))]
         case "applescript":
             let code = try a.text(0, "code")
-            guard confirm("NOVA wants to run this AppleScript:\n\n\(String(code.prefix(600)))") else { throw ToolInput.Failure("The user denied this action.") }
+            guard confirm("Rova wants to run this AppleScript:\n\n\(String(code.prefix(600)))") else { throw ToolInput.Failure("The user denied this action.") }
             return ["result": try script(code)]
         case "mail_draft", "mail_send":
             return try mail(a, send: name == "mail_send")
@@ -336,7 +336,7 @@ enum NovaTools {
             return ["sent": true]
         default:
             if let result = try powerTool(name, a) { return result }
-            throw ToolInput.Failure("Unknown tool “\(name)”. Run `novactl help`.")
+            throw ToolInput.Failure("Unknown tool “\(name)”. Run `rovactl help`.")
         }
     }
 
@@ -462,7 +462,7 @@ enum NovaTools {
         NSPasteboard.general.setString(text, forType: .string)
     }
 
-    /// Checks whether typing this text would put a secret into a field. When it would, NOVA asks the user to type
+    /// Checks whether typing this text would put a secret into a field. When it would, Rova asks the user to type
     /// it themselves via a native popup, and fills the value directly without it reaching any model, log or history.
     /// Throws only when the user cancels.
     static func refuseSecretEntry(_ text: String, checkFocus: Bool = true) throws {
@@ -498,16 +498,16 @@ enum NovaTools {
     /// Shows a native macOS popup asking the user to type a password, code or card number. The value is never logged.
     @discardableResult
     static func askCredential(fieldIsSecure: Bool, hint: String = "") -> String? {
-        NovaHome.onMain { credentialAlert(fieldIsSecure: fieldIsSecure, hint: hint) }
+        RovaHome.onMain { credentialAlert(fieldIsSecure: fieldIsSecure, hint: hint) }
     }
 
     private static func credentialAlert(fieldIsSecure: Bool, hint: String) -> String? {
         NSApp?.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "NOVA needs you to enter a credential"
+        alert.messageText = "Rova needs you to enter a credential"
         alert.informativeText = fieldIsSecure
-            ? "A password or secure field is focused. Type the value below and NOVA will fill it. NOVA never sees, saves or sends this value."
-            : "This looks like a password, code or card number. Type it below so NOVA can fill it without seeing it.\(hint.isEmpty ? "" : "\n\(hint)")"
+            ? "A password or secure field is focused. Type the value below and Rova will fill it. Rova never sees, saves or sends this value."
+            : "This looks like a password, code or card number. Type it below so Rova can fill it without seeing it.\(hint.isEmpty ? "" : "\n\(hint)")"
         alert.alertStyle = .informational
         let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
         field.placeholderString = "Password, code or card number"
@@ -526,14 +526,14 @@ enum NovaTools {
 
     /// Like askCredential but returns the value as a string for browser_fill. Never logged.
     static func askBrowserCredential(selector: String) -> String? {
-        NovaHome.onMain { browserCredentialAlert() }
+        RovaHome.onMain { browserCredentialAlert() }
     }
 
     private static func browserCredentialAlert() -> String? {
         NSApp?.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "NOVA needs a credential for a web form"
-        alert.informativeText = "A password, code or card field needs to be filled. Type the value below. NOVA fills it directly in the browser — it never sees, saves or sends it."
+        alert.messageText = "Rova needs a credential for a web form"
+        alert.informativeText = "A password, code or card field needs to be filled. Type the value below. Rova fills it directly in the browser — it never sees, saves or sends it."
         alert.alertStyle = .informational
         let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
         field.placeholderString = "Password, code or card number"
@@ -584,16 +584,16 @@ enum NovaTools {
         switch permission {
         case noErr:
             do {
-                let marker = try browserJS("'NOVA_CHROME_OK'", browser: "Chrome")
-                guard marker == "NOVA_CHROME_OK" else { return "Open a web page in Chrome and check again." }
-                return "Connected. NOVA can read the active Chrome tab."
+                let marker = try browserJS("'ROVA_CHROME_OK'", browser: "Chrome")
+                guard marker == "ROVA_CHROME_OK" else { return "Open a web page in Chrome and check again." }
+                return "Connected. Rova can read the active Chrome tab."
             } catch {
                 return error.localizedDescription
             }
         case OSStatus(errAEEventWouldRequireUserConsent):
-            return "NOVA needs permission to control Chrome. Choose Connect Chrome."
+            return "Rova needs permission to control Chrome. Choose Connect Chrome."
         case OSStatus(errAEEventNotPermitted):
-            return "Turn on Google Chrome under NOVA in System Settings → Privacy & Security → Automation."
+            return "Turn on Google Chrome under Rova in System Settings → Privacy & Security → Automation."
         default:
             return "Couldn’t check Chrome access (macOS error \(permission)). Open a Chrome window and try again."
         }
@@ -608,7 +608,7 @@ enum NovaTools {
                 result = try shell("/usr/bin/osascript", ["-e", "on run argv", "-e", "tell application \"Google Chrome\" to execute active tab of front window javascript (item 1 of argv)", "-e", "end run", "--", code])
             }
         } catch let error as ToolInput.Failure where error.message.contains("-1743") {
-            throw ToolInput.Failure("Allow NOVA to control \(isSafari(browser) ? "Safari" : "Google Chrome") in System Settings → Privacy & Security → Automation, then retry.")
+            throw ToolInput.Failure("Allow Rova to control \(isSafari(browser) ? "Safari" : "Google Chrome") in System Settings → Privacy & Security → Automation, then retry.")
         } catch let error as ToolInput.Failure where error.message.localizedCaseInsensitiveContains("JavaScript") {
             throw ToolInput.Failure(isSafari(browser)
                 ? "Safari blocked JavaScript. Enable Develop → Allow JavaScript from Apple Events, or use screenshot/ocr/click instead."
@@ -622,7 +622,7 @@ enum NovaTools {
         let source = """
             on run argv
                 try
-                    set r to display dialog (item 1 of argv) with title "NOVA wants to act" buttons {"Deny", "Allow"} default button "Allow" cancel button "Deny" with icon caution giving up after 120
+                    set r to display dialog (item 1 of argv) with title "Rova wants to act" buttons {"Deny", "Allow"} default button "Allow" cancel button "Deny" with icon caution giving up after 120
                     return (button returned of r) & "|" & (gave up of r)
                 on error
                     return "Deny|false"

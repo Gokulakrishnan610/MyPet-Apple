@@ -30,11 +30,11 @@ enum PlaywrightBrowser {
         guard let worker = Bundle.main.resourceURL?.appendingPathComponent("Browser/worker.cjs"),
               FileManager.default.fileExists(atPath: worker.path),
               let node = nodePath() else {
-            throw NovaError("Install Node.js and rebuild NOVA to use its Playwright browser.")
+            throw RovaError("Rova’s browser helper is missing from this copy of the app. Reinstall Rova from the latest DMG.")
         }
-        let output = try NovaTools.shell(node, [worker.path, operation, value, query], timeout: 24)
+        let output = try RovaTools.shell(node, [worker.path, operation, value, query], timeout: 24)
         let response = try JSONDecoder().decode(Response.self, from: Data(output.utf8))
-        if let error = response.error { throw NovaError(error) }
+        if let error = response.error { throw RovaError(error) }
         return response.results ?? []
     }
 
@@ -52,7 +52,7 @@ enum PlaywrightBrowser {
         let installed = nvm.sorted {
             $0.lastPathComponent.compare($1.lastPathComponent, options: .numeric) == .orderedDescending
         }.map { $0.appendingPathComponent("bin/node").path }
-        let candidates = paths + ["/opt/homebrew/bin/node", "/usr/local/bin/node", home.appendingPathComponent(".volta/bin/node").path] + installed
+        let candidates = [RuntimeFiles.bundledTool("node")].compactMap { $0 } + paths + ["/opt/homebrew/bin/node", "/usr/local/bin/node", home.appendingPathComponent(".volta/bin/node").path] + installed
         return candidates.first(where: fileManager.isExecutableFile)
     }
 }

@@ -1,6 +1,6 @@
-# NOVA on Apple M2
+# Rova on Apple M2
 
-Measured on the target MacBook Pro, model Mac14,7, with 8 GB of unified memory, eight CPU cores, macOS 26.5, and Ollama 0.21.0. NOVA’s process used about 49 MiB of resident memory after its first chat request. Ollama reported no model loaded after that request.
+Measured on the target MacBook Pro, model Mac14,7, with 8 GB of unified memory, eight CPU cores, macOS 26.5, and Ollama 0.21.0. Rova’s process used about 49 MiB of resident memory after its first chat request. Ollama reported no model loaded after that request.
 
 ## Text model comparison
 
@@ -23,4 +23,4 @@ Run `python3 scripts/benchmark.py` while the local server is active. The raw res
 
 The CPU-only Whisper Base Q5_1 engine used two threads. It transcribed a 1.75-second English system-voice sample correctly in 1.31 seconds. It transcribed a 1.94-second Tamil system-voice sample in 1.46 seconds with one spelling error. These fixtures test the transcription engine without microphone input.
 
-Moondream 1.8B returned empty text through the default Ollama template on this installation. NOVA uses the raw image question format, which correctly identified a red square in the synthetic test.
+Moondream 1.8B returned empty text through the default Ollama template on this installation. Rova uses the raw image question format, which correctly identified a red square in the synthetic test.

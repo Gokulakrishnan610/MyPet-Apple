@@ -41,13 +41,13 @@ struct ChatView: View {
             Button("Analyze") { assistant.send() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("NOVA will load \(ModelConfig.current.vision) for this request and ask Ollama to unload it afterward.")
+            Text("Rova will load \(ModelConfig.current.vision) for this request and ask Ollama to unload it afterward.")
         }
         .alert("Are you still speaking?", isPresented: $assistant.showWakeIdlePrompt) {
             Button("Keep Listening") { assistant.keepWakeSession() }
             Button("Stop Listening", role: .cancel) { assistant.endWakeSession() }
         } message: {
-            Text("NOVA hasn’t heard a request for two minutes. Keep listening or return to wake-word standby?")
+            Text("Rova hasn’t heard a request for two minutes. Keep listening or return to wake-word standby?")
         }
         .alert("Clear the saved conversation?", isPresented: $confirmClear) {
             Button("Clear", role: .destructive) { assistant.clear() }
@@ -62,7 +62,7 @@ struct ChatView: View {
             Pet(style: assistant.petStyle, active: assistant.busy || assistant.listening || assistant.transcribing)
                 .frame(width: 40, height: 40)
             VStack(alignment: .leading, spacing: 3) {
-                Text("NOVA").font(.system(size: 19, weight: .bold, design: .rounded)).tracking(3)
+                Text("Rova").font(.system(size: 19, weight: .bold, design: .rounded)).tracking(3)
                     .fixedSize()
                 HStack(spacing: 5) {
                     Circle().fill(assistant.busy ? mint : .green.opacity(0.8)).frame(width: 6, height: 6)
@@ -97,7 +97,7 @@ struct ChatView: View {
         .overlay { Capsule().strokeBorder(.white.opacity(0.12)) }
         .fixedSize()
         .disabled(assistant.busy)
-        .help("Both use NOVA’s Mac tools. Local runs on this Mac. Claude uses your signed-in account.")
+        .help("Both use Rova’s Mac tools. Local runs on this Mac. Claude uses your signed-in account.")
     }
 
     private func modeButton(_ title: String, icon: String, on: Bool, action: @escaping () -> Void) -> some View {
@@ -160,7 +160,7 @@ struct ChatView: View {
             Pet(style: assistant.petStyle).frame(width: 96, height: 96)
             Text("What should I do on your Mac?")
                 .font(.system(size: 23, weight: .semibold, design: .rounded)).multilineTextAlignment(.center)
-            Text("Ask a question or have NOVA browse, inspect apps, and work with their controls.")
+            Text("Ask a question or have Rova browse, inspect apps, and work with their controls.")
                 .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.center).padding(.horizontal, 12)
             VStack(spacing: 8) {
                 chip("Open Calculator, press 7, and verify the display", "plus.forwardslash.minus")
@@ -241,7 +241,7 @@ struct ChatView: View {
                 .font(.caption).buttonStyle(.borderless)
             }
             VStack(alignment: .leading, spacing: 6) {
-                TextField("Tell NOVA what to do…", text: $assistant.draft, axis: .vertical)
+                TextField("Tell Rova what to do…", text: $assistant.draft, axis: .vertical)
                     .textFieldStyle(.plain).font(.system(size: 14, design: .rounded))
                     .lineLimit(1...5).focused($composerFocused)
                     .onSubmit { if !assistant.draft.isEmpty { submit() } }
@@ -517,8 +517,8 @@ struct SettingsView: View {
         .onAppear { jobs = Schedules.load() }
     }
 
-    private func openNovaFile(_ url: URL, seed: String) {
-        NovaHome.ensure(url.deletingLastPathComponent())
+    private func openRovaFile(_ url: URL, seed: String) {
+        RovaHome.ensure(url.deletingLastPathComponent())
         if !FileManager.default.fileExists(atPath: url.path) { try? seed.write(to: url, atomically: true, encoding: .utf8) }
         NSWorkspace.shared.open(url)
     }
@@ -527,7 +527,7 @@ struct SettingsView: View {
         let folder = UserSkills.folder
         let sample = folder.appending(path: "daily-standup/SKILL.md")
         if UserSkills.all().isEmpty {
-            NovaHome.ensure(sample.deletingLastPathComponent())
+            RovaHome.ensure(sample.deletingLastPathComponent())
             try? """
                 ---
                 name: daily-standup
@@ -557,20 +557,20 @@ struct SettingsView: View {
                 Text(chosen.retry.map { "Automatic (\($0))" } ?? "Automatic (none installed)").tag("")
                 ForEach(textModels, id: \.self) { Text($0).tag($0) }
             }
-            Text("NOVA plans each request into steps, uses built-in skills for YouTube, shop prices, web answers and apps, and operates other apps step by step. Bigger models plan better; see Models for what fits this Mac.")
+            Text("Rova plans each request into steps, uses built-in skills for YouTube, shop prices, web answers and apps, and operates other apps step by step. Bigger models plan better; see Models for what fits this Mac.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             scheduledJobs
             MCPPresetsView()
             HStack {
-                Button("Saved memory") { openNovaFile(LongMemory.file, seed: "# What NOVA remembers\n") }
+                Button("Saved memory") { openRovaFile(LongMemory.file, seed: "# What Rova remembers\n") }
                 Button("Skills folder") { openSkills() }
-                Button("Edit mcp.json") { openNovaFile(MCPHub.configFile, seed: MCPHub.example) }
+                Button("Edit mcp.json") { openRovaFile(MCPHub.configFile, seed: MCPHub.example) }
             }
             .controlSize(.small)
-            Text("NOVA remembers facts you ask it to keep, logs finished requests by day, and follows skills you add as folders with a SKILL.md file. All of it stays on this Mac. MCP servers in mcp.json add tools such as GitHub or Notion; each call asks first unless listed in autoApprove.")
+            Text("Rova remembers facts you ask it to keep, logs finished requests by day, and follows skills you add as folders with a SKILL.md file. All of it stays on this Mac. MCP servers in mcp.json add tools such as GitHub or Notion; each call asks first unless listed in autoApprove.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Toggle("Suggest Claude when the local agent gets stuck", isOn: $assistant.suggestClaude)
-            Text("Off: Local mode never suggests Claude. When a password or code is needed, NOVA asks you in a secure popup and fills it without seeing or saving it.")
+            Text("Off: Local mode never suggests Claude. When a password or code is needed, Rova asks you in a secure popup and fills it without seeing or saving it.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -618,7 +618,7 @@ struct SettingsView: View {
         Task {
             claudeConnection = await Task.detached {
                 do {
-                    _ = try NovaTools.shell(claude, ["auth", "status", "--text"], timeout: 5)
+                    _ = try RovaTools.shell(claude, ["auth", "status", "--text"], timeout: 5)
                     return "Signed in"
                 } catch {
                     return "Sign-in needed or unavailable"
@@ -633,7 +633,7 @@ struct SettingsView: View {
         chromeConnection = "Checking Chrome…"
         Task {
             chromeConnection = await Task.detached {
-                NovaTools.checkChromeConnection(requestAccess: requestAccess)
+                RovaTools.checkChromeConnection(requestAccess: requestAccess)
             }.value
             checkingChrome = false
         }
@@ -651,7 +651,7 @@ struct SettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: 12) {
-                Label("NOVA Settings", systemImage: "slider.horizontal.3").font(.title2.bold())
+                Label("Rova Settings", systemImage: "slider.horizontal.3").font(.title2.bold())
                 Picker("Settings section", selection: $page) {
                     ForEach(Page.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
@@ -724,7 +724,7 @@ struct SettingsView: View {
     private var models: some View {
         VStack(alignment: .leading, spacing: 15) {
             Text("Local models").font(.headline)
-            Text("Download or delete the models NOVA can run on this Mac. Downloads can be several hundred megabytes.")
+            Text("Download or delete the models Rova can run on this Mac. Downloads can be several hundred megabytes.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if !modelList.notice.isEmpty {
                 Text(modelList.notice).font(.caption).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
@@ -758,16 +758,16 @@ struct SettingsView: View {
                 ForEach(primaryChoices, id: \.self) { Text($0).tag($0) }
             }
             if assistant.primary == AppleModel.id {
-                Text("Apple’s model runs inside macOS. It reads images too, but not Tamil, so NOVA still uses its Tamil model for Tamil.")
+                Text("Apple’s model runs inside macOS. It reads images too, but not Tamil, so Rova still uses its Tamil model for Tamil.")
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Picker("Dictation language", selection: $assistant.speechLocale) {
                 Text("English").tag("en-US")
                 Text("தமிழ்").tag("ta-IN")
             }
-            Toggle("Listen for “Hey Nova”", isOn: Binding(
+            Toggle("Listen for “Hey Rova”", isOn: Binding(
                 get: { assistant.wakeEnabled }, set: assistant.setWakeEnabled))
-            Text("NOVA listens on this Mac while it is running. Say “Hey Nova” or “Nova”, then speak your request.")
+            Text("Rova listens on this Mac while it is running. Say “Hey Rova” or “Rova”, then speak your request.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Toggle("Read every reply aloud", isOn: $assistant.autoRead)
             Toggle("Speak replies to voice requests", isOn: $assistant.readVoiceReplies)
@@ -807,7 +807,7 @@ struct SettingsView: View {
         if trimmed.isEmpty || RuntimeFiles.normalized(trimmed) == RuntimeFiles.defaultBase {
             UserDefaults.standard.removeObject(forKey: RuntimeFiles.urlKey)
             serverURL = ""
-            serverStatus = "Using NOVA’s own local server."
+            serverStatus = "Using Rova’s own local server."
         } else if let clean = RuntimeFiles.normalized(trimmed) {
             UserDefaults.standard.set(clean, forKey: RuntimeFiles.urlKey)
             serverURL = clean
@@ -819,7 +819,7 @@ struct SettingsView: View {
         Task {
             await modelList.refresh()
             if !modelList.notice.isEmpty { serverStatus = modelList.notice }
-            else if RuntimeFiles.isManaged { serverStatus = "Using NOVA’s own local server." }
+            else if RuntimeFiles.isManaged { serverStatus = "Using Rova’s own local server." }
             else { serverStatus = "Connected to \(RuntimeFiles.ollamaBase)." }
         }
     }
@@ -828,12 +828,12 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Ollama server").font(.subheadline.bold())
             HStack {
-                TextField("Default: NOVA’s own local server", text: $serverURL).textFieldStyle(.roundedBorder)
+                TextField("Default: Rova’s own local server", text: $serverURL).textFieldStyle(.roundedBorder)
                     .onSubmit(saveServer)
                 Button("Save", action: saveServer)
                 Button("Default") { serverURL = ""; saveServer() }
             }
-            Text("Leave empty for NOVA’s own local server (\(RuntimeFiles.defaultBase)). Enter another address to use an Ollama server hosted elsewhere, such as your team’s. Prompts are sent to that server, so use only servers you trust. Plain http works for addresses on your local network; use https for anything else.")
+            Text("Leave empty for Rova’s own local server (\(RuntimeFiles.defaultBase)). Enter another address to use an Ollama server hosted elsewhere, such as your team’s. Prompts are sent to that server, so use only servers you trust. Plain http works for addresses on your local network; use https for anything else.")
                 .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if !serverStatus.isEmpty { Text(serverStatus).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
         }
@@ -849,7 +849,7 @@ struct SettingsView: View {
                 .font(.caption2).foregroundStyle(.secondary)
             if !modelList.ollamaAppModels.isEmpty {
                 HStack(alignment: .top) {
-                    Text("The Ollama app has \(modelList.ollamaAppModels.joined(separator: ", ")). Add them to NOVA without using extra space.")
+                    Text("The Ollama app has \(modelList.ollamaAppModels.joined(separator: ", ")). Add them to Rova without using extra space.")
                         .font(.caption).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 6)
                     Button("Add") { Task { addStatus = await modelList.importOllamaAppModels() ?? "Added. They are ready to use." } }
@@ -922,7 +922,7 @@ struct SettingsView: View {
             HStack(spacing: 14) {
                 Pet(style: assistant.petStyle).frame(width: 60, height: 60)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("NOVA").font(.title2.bold())
+                    Text("Rova").font(.title2.bold())
                     if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
                         Text("Version \(version)").font(.caption).foregroundStyle(.secondary)
                     }
@@ -931,10 +931,10 @@ struct SettingsView: View {
             }
             Divider()
             Text("Keyboard shortcuts").font(.headline)
-            LabeledContent("Open NOVA") { Text("⌥ Space").monospaced() }
+            LabeledContent("Open Rova") { Text("⌥ Space").monospaced() }
             LabeledContent("Explain the front window") { Text("⌥ ⇧ Space").monospaced() }
             LabeledContent("Send message") { Text("⌘ Return").monospaced() }
-            LabeledContent("Ask about selected text or a file") { Text("Services → Ask NOVA").font(.caption) }
+            LabeledContent("Ask about selected text or a file") { Text("Services → Ask Rova").font(.caption) }
             Button("Run first-time setup again") { assistant.showSettings = false; assistant.showOnboarding = true }
         }
     }
@@ -963,7 +963,7 @@ struct SettingsView: View {
 }
 
 private struct MacModelRow: View {
-    let model: NovaLink.ModelInfo
+    let model: RovaLink.ModelInfo
     let selected: Bool
     let download: () -> Void
     var forget: () -> Void = {}

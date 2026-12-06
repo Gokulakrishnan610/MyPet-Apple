@@ -1,9 +1,9 @@
 import AppKit
 import Foundation
 
-/// NOVA's own folder for things the agent keeps between requests: memory, skills and scheduled jobs.
-enum NovaHome {
-    static var folder: URL { URL.applicationSupportDirectory.appending(path: "NOVA", directoryHint: .isDirectory) }
+/// Rova's own folder for things the agent keeps between requests: memory, skills and scheduled jobs.
+enum RovaHome {
+    static var folder: URL { URL.applicationSupportDirectory.appending(path: "Rova", directoryHint: .isDirectory) }
 
     static func ensure(_ url: URL) {
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -17,10 +17,10 @@ enum NovaHome {
 
 // MARK: Long-term memory
 
-/// Facts the user asked NOVA to keep (MEMORY.md) and a daily log of finished requests (memory/YYYY-MM-DD.md). Local only.
+/// Facts the user asked Rova to keep (MEMORY.md) and a daily log of finished requests (memory/YYYY-MM-DD.md). Local only.
 enum LongMemory {
-    static var folder: URL { NovaHome.folder.appending(path: "memory", directoryHint: .isDirectory) }
-    static var file: URL { NovaHome.folder.appending(path: "MEMORY.md") }
+    static var folder: URL { RovaHome.folder.appending(path: "memory", directoryHint: .isDirectory) }
+    static var file: URL { RovaHome.folder.appending(path: "MEMORY.md") }
 
     private static func day(_ date: Date) -> URL {
         let formatter = DateFormatter()
@@ -30,7 +30,7 @@ enum LongMemory {
     }
 
     private static func append(_ line: String, to url: URL) throws {
-        NovaHome.ensure(url.deletingLastPathComponent())
+        RovaHome.ensure(url.deletingLastPathComponent())
         let data = Data((line + "\n").utf8)
         if let handle = try? FileHandle(forWritingTo: url) {
             defer { try? handle.close() }
@@ -45,7 +45,7 @@ enum LongMemory {
     static func remember(_ fact: String) throws {
         let clean = Credentials.redact(fact).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !clean.isEmpty else { throw ToolInput.Failure("Nothing to remember.") }
-        guard !Credentials.containsSecret(fact) else { throw ToolInput.Failure("NOVA does not store passwords, codes or card numbers.") }
+        guard !Credentials.containsSecret(fact) else { throw ToolInput.Failure("Rova does not store passwords, codes or card numbers.") }
         try append("- " + String(clean.prefix(400)), to: file)
     }
 
@@ -112,7 +112,7 @@ enum LongMemory {
 enum UserSkills {
     struct Skill { let name, description, body: String }
 
-    static var folder: URL { NovaHome.folder.appending(path: "skills", directoryHint: .isDirectory) }
+    static var folder: URL { RovaHome.folder.appending(path: "skills", directoryHint: .isDirectory) }
 
     static func all() -> [Skill] {
         let entries = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
@@ -176,7 +176,7 @@ enum Schedules {
         var watch: Watchers.Target?
     }
 
-    static var file: URL { NovaHome.folder.appending(path: "schedules.json") }
+    static var file: URL { RovaHome.folder.appending(path: "schedules.json") }
     private static let lock = NSLock()
 
     static func load() -> [Job] {
@@ -187,7 +187,7 @@ enum Schedules {
     }
 
     private static func save(_ jobs: [Job]) {
-        NovaHome.ensure(NovaHome.folder)
+        RovaHome.ensure(RovaHome.folder)
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = .prettyPrinted
@@ -310,10 +310,10 @@ enum Schedules {
 
 // MARK: Undo for file changes
 
-/// Copies a file before NOVA changes it, so the change can be undone.
+/// Copies a file before Rova changes it, so the change can be undone.
 enum FileSnapshots {
     struct Entry: Codable { let original: String; let copy: String?; let time: Date }
-    static var folder: URL { NovaHome.folder.appending(path: "snapshots", directoryHint: .isDirectory) }
+    static var folder: URL { RovaHome.folder.appending(path: "snapshots", directoryHint: .isDirectory) }
     private static var index: URL { folder.appending(path: "index.json") }
 
     static func load() -> [Entry] {
@@ -329,7 +329,7 @@ enum FileSnapshots {
     }
 
     static func take(_ url: URL) {
-        NovaHome.ensure(folder)
+        RovaHome.ensure(folder)
         var copy: String?
         if FileManager.default.fileExists(atPath: url.path) {
             let target = folder.appending(path: "\(Int(Date().timeIntervalSince1970 * 1000))-\(url.lastPathComponent)")
@@ -341,7 +341,7 @@ enum FileSnapshots {
         save(entries)
     }
 
-    /// Restores the newest change. A file NOVA created is moved to the Trash.
+    /// Restores the newest change. A file Rova created is moved to the Trash.
     static func undo() throws -> String {
         var entries = load()
         guard let last = entries.popLast() else { throw ToolInput.Failure("There is no file change to undo.") }
@@ -360,7 +360,7 @@ enum FileSnapshots {
 
 // MARK: Tools
 
-extension NovaTools {
+extension RovaTools {
     static let powerManual = """
         FILES AND TERMINAL  (writing, editing and commands ask the user first)
           shell "command"               Run a zsh command after approval, in the project folder if one is set, else home. Returns output and exit code.
@@ -370,7 +370,7 @@ extension NovaTools {
           list_dir "path"               List a folder's files and sizes.
           find_files "name" [--in "folder"]   Find files by name with Spotlight.
           view_image "path"             Describe an image file with the vision model.
-          undo_edit                     Undo NOVA's last file write or edit (asks first).
+          undo_edit                     Undo Rova's last file write or edit (asks first).
         CONNECTED SERVICES
           mcp_tools                     List tools from the user's MCP servers (GitHub, Notion, databases, …).
           mcp "server.tool" '{json}'    Call one MCP tool with JSON arguments (asks first unless the user pre-approved it).
@@ -408,7 +408,7 @@ extension NovaTools {
                       : FileManager.default.homeDirectoryForCurrentUser.appending(path: expanded).path).standardizedFileURL
         let resolved = url.resolvingSymlinksInPath().path
         if blockedPaths.contains(where: { resolved.contains($0) }) {
-            throw ToolInput.Failure("NOVA does not read or change key, password or cookie stores.")
+            throw ToolInput.Failure("Rova does not read or change key, password or cookie stores.")
         }
         return url
     }
@@ -424,7 +424,7 @@ extension NovaTools {
         task.standardError = pipe
         task.standardInput = FileHandle.nullDevice
         var collected = Data()
-        let reader = DispatchQueue(label: "nova.shell")
+        let reader = DispatchQueue(label: "rova.shell")
         let done = DispatchSemaphore(value: 0)
         reader.async {
             collected = pipe.fileHandleForReading.readDataToEndOfFile()
@@ -451,10 +451,10 @@ extension NovaTools {
     }
 
     static func askUser(_ question: String) -> String? {
-        NovaHome.onMain {
+        RovaHome.onMain {
             NSApp.activate(ignoringOtherApps: true)
             let alert = NSAlert()
-            alert.messageText = "NOVA has a question"
+            alert.messageText = "Rova has a question"
             alert.informativeText = question
             let field = NSTextField(frame: NSRect(x: 0, y: 0, width: 320, height: 24))
             alert.accessoryView = field
@@ -482,7 +482,7 @@ extension NovaTools {
         case "shell":
             let command = try a.text(0, "command")
             guard !Credentials.containsSecret(command) else { throw ToolInput.Failure("Commands cannot contain passwords or codes.") }
-            guard confirm("NOVA wants to run this command in Terminal (zsh, \(ProjectMode.folder?.lastPathComponent ?? "home folder")):\n\n\(String(command.prefix(800)))") else {
+            guard confirm("Rova wants to run this command in Terminal (zsh, \(ProjectMode.folder?.lastPathComponent ?? "home folder")):\n\n\(String(command.prefix(800)))") else {
                 throw ToolInput.Failure("The user denied this action.")
             }
             let (output, code) = try runCommand(command, timeout: 120)
@@ -505,7 +505,7 @@ extension NovaTools {
             let url = try filePath(try a.text(0, "path"))
             let content = a.positional.count > 1 ? a.positional[1] : ""
             let exists = FileManager.default.fileExists(atPath: url.path)
-            guard confirm("NOVA wants to \(exists ? "REPLACE" : "create") this file:\n\(url.path)\n\n\(String(content.prefix(500)))\(content.count > 500 ? "\n…" : "")") else {
+            guard confirm("Rova wants to \(exists ? "REPLACE" : "create") this file:\n\(url.path)\n\n\(String(content.prefix(500)))\(content.count > 500 ? "\n…" : "")") else {
                 throw ToolInput.Failure("The user denied this action.")
             }
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -522,7 +522,7 @@ extension NovaTools {
             guard count == 1 else {
                 throw ToolInput.Failure(count == 0 ? "The old text was not found. Read the file and copy it exactly." : "The old text appears \(count) times. Include more surrounding text.")
             }
-            guard confirm("NOVA wants to edit \(url.lastPathComponent):\n\n− \(String(old.prefix(300)))\n+ \(String(new.prefix(300)))") else {
+            guard confirm("Rova wants to edit \(url.lastPathComponent):\n\n− \(String(old.prefix(300)))\n+ \(String(new.prefix(300)))") else {
                 throw ToolInput.Failure("The user denied this action.")
             }
             text = text.replacingOccurrences(of: old, with: new)
@@ -629,7 +629,7 @@ extension NovaTools {
         case "undo_edit":
             let last = FileSnapshots.load().last
             guard let last else { throw ToolInput.Failure("There is no file change to undo.") }
-            guard confirm("Undo NOVA’s last change to this file?\n\(last.original)") else { throw ToolInput.Failure("The user denied this action.") }
+            guard confirm("Undo Rova’s last change to this file?\n\(last.original)") else { throw ToolInput.Failure("The user denied this action.") }
             return ["restored": try FileSnapshots.undo()]
 
         case "remember":

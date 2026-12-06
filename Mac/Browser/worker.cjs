@@ -158,7 +158,7 @@ async function shop(page, query, store) {
     try { await open(page, new URL(STORES[host](query))); }
     catch { throw new Error(`STORE_BUSY: ${host} is limiting visits right now.`); }
   }
-  if (new URL(page.url()).hostname.replace(/^www\./, '') !== host) throw new Error(`${host} redirected somewhere else, so NOVA stopped.`);
+  if (new URL(page.url()).hostname.replace(/^www\./, '') !== host) throw new Error(`${host} redirected somewhere else, so Rova stopped.`);
   const amazon = host.startsWith('amazon');
   try {
     await page.waitForSelector(amazon ? '[data-component-type="s-search-result"]' : 'a[href*="/p/itm"]', { timeout: 6000 });
@@ -168,7 +168,7 @@ async function shop(page, query, store) {
       throw new Error(`STORE_BUSY: ${host} is limiting visits right now.`);
     }
     if (/captcha|not a robot|automated access|unusual traffic/i.test(text) || !text.trim()) {
-      throw new Error(`STORE_BUSY: ${host} asked for a robot check, so NOVA stopped.`);
+      throw new Error(`STORE_BUSY: ${host} asked for a robot check, so Rova stopped.`);
     }
     throw new Error(`${host} did not show any products for that search.`);
   }

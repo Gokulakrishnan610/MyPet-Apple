@@ -24,7 +24,7 @@ final class TaskQueue: ObservableObject {
 
     private weak var assistant: Assistant?
     private var loop: Task<Void, Never>?
-    private let file = URL.applicationSupportDirectory.appending(path: "NOVA/queue.json")
+    private let file = URL.applicationSupportDirectory.appending(path: "Rova/queue.json")
 
     private struct Saved: Codable { var items: [Item]; var repeatQueue: Bool; var waitMinutes: Int; var maxRounds: Int }
 
@@ -127,7 +127,7 @@ final class TaskQueue: ObservableObject {
             "properties": ["done": ["type": "boolean"], "reason": ["type": "string"]],
             "required": ["done", "reason"],
         ]
-        let prompt = "Task: \(task)\nDone when: \(check)\nResult NOVA reported:\n\(result.prefix(2_500))"
+        let prompt = "Task: \(task)\nDone when: \(check)\nResult Rova reported:\n\(result.prefix(2_500))"
         guard let raw = try? await ModelClient.localDecision(model: model, instructions: """
             Decide whether the reported result meets the "done when" condition. Judge only from the result text.
             If the result says it could not finish, or the condition is not clearly met, answer done false with a short reason.
@@ -148,7 +148,7 @@ struct TaskQueueView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Task queue", systemImage: "list.number").font(.title2.bold())
-            Text("Tasks run one after another in chat, using the current mode (Local or Claude). Add a “done when” check to have NOVA verify and retry a task.")
+            Text("Tasks run one after another in chat, using the current mode (Local or Claude). Add a “done when” check to have Rova verify and retry a task.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             List {
                 ForEach(Array(queue.items.enumerated()), id: \.element.id) { index, item in

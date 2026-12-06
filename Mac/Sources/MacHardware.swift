@@ -24,7 +24,7 @@ struct MacHardware {
         if let device = MTLCreateSystemDefaultDevice() {
             mac.gpuBudget = Int64(device.recommendedMaxWorkingSetSize)
         }
-        if let data = try? NovaTools.shell("/usr/sbin/system_profiler", ["SPHardwareDataType", "SPDisplaysDataType", "-json"], timeout: 8)
+        if let data = try? RovaTools.shell("/usr/sbin/system_profiler", ["SPHardwareDataType", "SPDisplaysDataType", "-json"], timeout: 8)
             .data(using: .utf8),
            let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
             if let hardware = (json["SPHardwareDataType"] as? [[String: Any]])?.first {

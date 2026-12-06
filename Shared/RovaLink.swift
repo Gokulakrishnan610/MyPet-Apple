@@ -3,8 +3,8 @@ import Foundation
 import Network
 import Security
 
-enum NovaLink {
-    static let service = "_novalink._tcp"
+enum RovaLink {
+    static let service = "_rovalink._tcp"
     static let version = 3
     static let supportedApps = ["Calendar", "Reminders", "Notes", "Calculator", "Mail", "Safari"]
 
@@ -27,7 +27,7 @@ enum NovaLink {
 
     struct Request: Codable {
         enum Operation: String, Codable { case status, submit, cancel, snapshot, models, pullModel, cancelModel, deleteModel, clearJobs, removeJob }
-        var version = NovaLink.version
+        var version = RovaLink.version
         let token: Data
         let operation: Operation
         var id: UUID?
@@ -95,11 +95,11 @@ enum NovaLink {
         }
     }
 
-    /// The QR code holds a link such as novalink://pair?n=My%20Mac&c=<code>.
+    /// The QR code holds a link such as rovalink://pair?n=My%20Mac&c=<code>.
     /// `hosts` and `port` are optional address hints for phones that cannot use Bonjour. Older apps ignore them.
     static func pairingLink(code: String, name: String, hosts: [String] = [], port: UInt16? = nil) -> String {
         var parts = URLComponents()
-        parts.scheme = "novalink"
+        parts.scheme = "rovalink"
         parts.host = "pair"
         var items = [URLQueryItem(name: "n", value: name), URLQueryItem(name: "c", value: code)]
         if !hosts.isEmpty, let port {
@@ -113,7 +113,7 @@ enum NovaLink {
     /// Accepts a scanned link or a bare pairing code. The name is only a hint for picking the Mac.
     static func parsePairing(_ text: String) -> (code: String, name: String?)? {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let parts = URLComponents(string: trimmed), parts.scheme == "novalink", parts.host == "pair" {
+        if let parts = URLComponents(string: trimmed), parts.scheme == "rovalink", parts.host == "pair" {
             let items = parts.queryItems ?? []
             guard let code = items.first(where: { $0.name == "c" })?.value, Pairing(code: code) != nil else { return nil }
             return (code, items.first(where: { $0.name == "n" })?.value)

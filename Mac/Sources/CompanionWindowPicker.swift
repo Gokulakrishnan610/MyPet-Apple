@@ -31,7 +31,7 @@ final class CompanionWindowPicker: NSObject, SCContentSharingPickerObserver {
     }
 
     nonisolated func contentSharingPicker(_ picker: SCContentSharingPicker, didCancelFor stream: SCStream?) {
-        Task { @MainActor in self.finish(.failure(NovaError("Window selection cancelled."))) }
+        Task { @MainActor in self.finish(.failure(RovaError("Window selection cancelled."))) }
     }
 
     nonisolated func contentSharingPickerStartDidFailWithError(_ error: Error) {
@@ -45,7 +45,7 @@ final class CompanionWindowPicker: NSObject, SCContentSharingPickerObserver {
         }
     }
 
-    /// Captures one JPEG frame that fits inside a NovaLink reply.
+    /// Captures one JPEG frame that fits inside a RovaLink reply.
     static func capture(_ filter: SCContentFilter) async throws -> Data {
         let configuration = SCStreamConfiguration()
         let size = filter.contentRect.size
@@ -58,6 +58,6 @@ final class CompanionWindowPicker: NSObject, SCContentSharingPickerObserver {
             if let data = bitmap.representation(using: .jpeg, properties: [.compressionFactor: quality]),
                data.count <= 165_000 { return data }
         }
-        throw NovaError("The frame is too large to share.")
+        throw RovaError("The frame is too large to share.")
     }
 }

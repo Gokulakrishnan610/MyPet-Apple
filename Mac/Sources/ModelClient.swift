@@ -57,24 +57,34 @@ struct WebCitation: Codable, Hashable {
     let url: URL
 }
 
-struct NovaError: LocalizedError {
+struct RovaError: LocalizedError {
     let message: String
     init(_ message: String) { self.message = message }
     var errorDescription: String? { message }
 }
 
 enum Keys {
-    static func query(_ route: Route) -> [String: Any] {
+    static func query(_ route: Route, service: String = "local.rova.pet") -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: "local.nova.pet", kSecAttrAccount as String: route.rawValue]
+         kSecAttrService as String: service, kSecAttrAccount as String: route.rawValue]
     }
 
     static func isSaved(_ route: Route) -> Bool {
         SecItemCopyMatching(query(route) as CFDictionary, nil) == errSecSuccess
+            || SecItemCopyMatching(query(route, service: RenameMigration.oldKeychainService) as CFDictionary, nil) == errSecSuccess
     }
 
     static func read(_ route: Route) -> String? {
-        var request = query(route)
+        if let value = read(query(route)) { return value }
+        // A key saved before the NOVA → Rova rename: move it to the new name.
+        let old = query(route, service: RenameMigration.oldKeychainService)
+        guard let value = read(old), (try? save(value, for: route)) != nil else { return nil }
+        SecItemDelete(old as CFDictionary)
+        return value
+    }
+
+    private static func read(_ query: [String: Any]) -> String? {
+        var request = query
         request[kSecReturnData as String] = true
         var result: CFTypeRef?
         guard SecItemCopyMatching(request as CFDictionary, &result) == errSecSuccess,
@@ -97,7 +107,7 @@ enum Keys {
                 status = SecItemAdd(item as CFDictionary, nil)
             }
         }
-        guard status == errSecSuccess else { throw NovaError("Keychain error (\(status)).") }
+        guard status == errSecSuccess else { throw RovaError("Keychain error (\(status)).") }
     }
 }
 
@@ -137,7 +147,7 @@ struct ModelClient {
         let data = try await localRequest("chat", body: body, timeout: 90)
         let reply = try JSONDecoder().decode(Frame.self, from: data)
         guard reply.done == true, let content = reply.message?.content, !content.isEmpty else {
-            throw NovaError("The local model did not return a complete action or answer.")
+            throw RovaError("The local model did not return a complete action or answer.")
         }
         return content
     }
@@ -157,9 +167,9 @@ struct ModelClient {
         let (data, response) = try await session.data(for: request)
         guard let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) else {
             if (response as? HTTPURLResponse)?.statusCode == 404, let model = body["model"] as? String {
-                throw NovaError("Model missing. Run: ollama pull \(model)")
+                throw RovaError("Model missing. Run: ollama pull \(model)")
             }
-            throw NovaError("The local Ollama request failed. Check the model and server.")
+            throw RovaError("The local Ollama request failed. Check the model and server.")
         }
         return data
     }
@@ -169,10 +179,10 @@ struct ModelClient {
                        thinking: Bool, image: ImageQuestion?, onText: (String) -> Void) async throws {
         let config = ModelConfig.current
         if !route.cloud && model == AppleModel.id {
-            let system = messages.first(where: { $0["role"] as? String == "system" })?["content"] as? String ?? "You are NOVA."
+            let system = messages.first(where: { $0["role"] as? String == "system" })?["content"] as? String ?? "You are Rova."
             let turns = messages.filter { $0["role"] as? String != "system" }.compactMap { item -> String? in
                 guard let role = item["role"] as? String, let text = item["content"] as? String else { return nil }
-                return (role == "user" ? "User: " : "NOVA: ") + text
+                return (role == "user" ? "User: " : "Rova: ") + text
             }
             let question = image?.prompt ?? ""
             let prompt = image == nil ? turns.joined(separator: "\n") : question
@@ -201,7 +211,7 @@ struct ModelClient {
         }
         if route.cloud {
             guard let key = Keys.read(route) else {
-                throw NovaError("Add your \(route.rawValue) API key in Settings.")
+                throw RovaError("Add your \(route.rawValue) API key in Settings.")
             }
             request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
             if route == .groq {
@@ -209,7 +219,7 @@ struct ModelClient {
                 body["reasoning_effort"] = "medium"
             } else {
                 guard model == "openrouter/free" || model.hasSuffix(":free") else {
-                    throw NovaError("NOVA accepts only free OpenRouter model IDs.")
+                    throw RovaError("Rova accepts only free OpenRouter model IDs.")
                 }
                 body["max_tokens"] = config.replyTokens * 2
             }
@@ -225,12 +235,12 @@ struct ModelClient {
         defer { session.invalidateAndCancel() }
         let (bytes, response) = try await session.bytes(for: request)
         guard let status = (response as? HTTPURLResponse)?.statusCode else {
-            throw NovaError("The model returned an invalid response.")
+            throw RovaError("The model returned an invalid response.")
         }
         guard (200..<300).contains(status) else {
-            if status == 404 && !route.cloud { throw NovaError("Model missing. Run: ollama pull \(model)") }
-            if status == 429 { throw NovaError("Provider rate limit reached. Try again later or switch to local.") }
-            throw NovaError("Model request failed (HTTP \(status)). Check the model or provider settings.")
+            if status == 404 && !route.cloud { throw RovaError("Model missing. Run: ollama pull \(model)") }
+            if status == 429 { throw RovaError("Provider rate limit reached. Try again later or switch to local.") }
+            throw RovaError("Model request failed (HTTP \(status)). Check the model or provider settings.")
         }
         var finished = false
         for try await line in bytes.lines {
@@ -246,13 +256,13 @@ struct ModelClient {
             let data = Data(payload.utf8)
             if let envelope = try JSONSerialization.jsonObject(with: data) as? [String: Any],
                envelope["error"] != nil {
-                throw NovaError("The model reported an error during generation.")
+                throw RovaError("The model reported an error during generation.")
             }
             let frame = try JSONDecoder().decode(Frame.self, from: data)
             if let token = frame.response ?? frame.message?.content ?? frame.choices?.first?.delta.content { onText(token) }
             if frame.done == true { finished = true; break }
         }
-        guard finished else { throw NovaError("The connection closed before the response finished.") }
+        guard finished else { throw RovaError("The connection closed before the response finished.") }
     }
 }
 

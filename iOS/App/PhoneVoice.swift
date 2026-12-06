@@ -1,6 +1,7 @@
 import AVFoundation
 import Combine
 import Speech
+import UIKit
 import Vision
 
 @MainActor
@@ -91,7 +92,7 @@ final class PhoneVoice: ObservableObject {
 }
 
 
-/// Listens for "Hey Nova" while the app is open, then hands the spoken request to the caller.
+/// Listens for "Hey Rova" while the app is open, then hands the spoken request to the caller.
 /// iOS does not let third-party apps listen in the background or on the Lock Screen.
 @MainActor
 final class PhoneWake: ObservableObject {
@@ -109,8 +110,13 @@ final class PhoneWake: ObservableObject {
     private var onRequest: ((String) -> Void)?
     private var onError: ((String) -> Void)?
 
+    // Recognition writes "Hey Rova" in several ways ("He Rova", "Hey Rover", "Herova"); each counts.
     private static let phrase = try! NSRegularExpression(
-        pattern: #"(?:\b(?:hey|hi|okay|ok)[\s,]+nova\b|^\s*nova\b)[\s,.!?:]*"#, options: [.caseInsensitive])
+        pattern: #"(?:\b(?:hey|hi|hay|he|here|okay|ok)[\s,]+(?:rova|rover|roba|rowa)\b|\b(?:herova|heyrova|hereover)\b|^\s*(?:rova|rover|roba|rowa)\b)[\s,.!?:]*"#,
+        options: [.caseInsensitive])
+    /// After "Hey Rova", or after Rova answers, the next thing said is taken as a request without the name.
+    private var followUntil: Date?
+    private var answered = false
 
     private static func command(in text: String) -> String? {
         let range = NSRange(text.startIndex..., in: text)
@@ -127,10 +133,12 @@ final class PhoneWake: ObservableObject {
 
     func stop() {
         wanted = false
+        followUntil = nil
+        answered = false
         teardown(deactivate: true)
     }
 
-    /// Stops listening for a moment but keeps the audio session, so NOVA can keep running in the background.
+    /// Stops listening for a moment but keeps the audio session, so Rova can keep running in the background.
     func pause() { teardown(deactivate: false) }
 
     func resume() {
@@ -144,7 +152,7 @@ final class PhoneWake: ObservableObject {
                 guard self.session == current, self.wanted else { return }
                 guard status == .authorized, await AVAudioApplication.requestRecordPermission() else {
                     self.wanted = false
-                    self.onError?("Allow Speech Recognition and Microphone access to use “Hey Nova”.")
+                    self.onError?("Allow Speech Recognition and Microphone access to use “Hey Rova”.")
                     return
                 }
                 guard self.session == current else { return }
@@ -157,7 +165,7 @@ final class PhoneWake: ObservableObject {
         guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US")),
               recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else {
             wanted = false
-            onError?("English on-device dictation is unavailable, so “Hey Nova” cannot listen.")
+            onError?("English on-device dictation is unavailable, so “Hey Rova” cannot listen.")
             return
         }
         do {
@@ -167,6 +175,7 @@ final class PhoneWake: ObservableObject {
             let request = SFSpeechAudioBufferRecognitionRequest()
             request.requiresOnDeviceRecognition = true
             request.shouldReportPartialResults = true
+            request.contextualStrings = ["Rova", "Hey Rova"]
             self.request = request
             let input = engine.inputNode
             let format = input.outputFormat(forBus: 0)
@@ -179,6 +188,10 @@ final class PhoneWake: ObservableObject {
             try engine.start()
             listening = true
             heard = ""
+            if answered {
+                answered = false
+                followUntil = .now.addingTimeInterval(12)
+            }
             task = recognizer.recognitionTask(with: request) { result, error in
                 let text = result?.bestTranscription.formattedString
                 let failed = error != nil
@@ -202,13 +215,25 @@ final class PhoneWake: ObservableObject {
     }
 
     private func handle(_ text: String, _ current: UUID) {
-        guard let spoken = Self.command(in: text) else { return }
+        let woke = Self.command(in: text)
+        let following = followUntil.map { $0 > .now } ?? false
+        guard let spoken = woke ?? (following ? text.trimmingCharacters(in: .whitespacesAndNewlines) : nil) else { return }
+        if woke != nil, !following { UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+        // Keep the follow-up window open while the person is still talking.
+        followUntil = .now.addingTimeInterval(12)
         settle?.cancel()
         heard = spoken.isEmpty ? "Listening…" : "Heard: " + spoken
-        guard !spoken.isEmpty else { return }
+        guard !spoken.isEmpty, !WakePhrase.isNoise(spoken) else { return }
+        if WakePhrase.endsSession(spoken) {
+            followUntil = nil
+            heard = ""
+            recycle()
+            return
+        }
         settle = Task {
             do { try await Task.sleep(for: .seconds(1.4)) } catch { return }
             guard self.session == current else { return }
+            self.answered = true
             self.teardown()
             self.onRequest?(spoken)
         }

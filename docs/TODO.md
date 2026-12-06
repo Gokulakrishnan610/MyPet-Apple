@@ -10,9 +10,9 @@ Last updated: 7 December 2026.
 | What | Where |
 |---|---|
 | Mac and iPhone source (work here) | `~/Downloads/MyPet` |
-| Android, Windows, protocol (work here) | `~/Downloads/NOVA-Cross` |
+| Android, Windows, protocol (work here) | `~/Downloads/Rova-Cross` |
 | Published repos | [MyPet-Apple](https://github.com/Gokulakrishnan610/MyPet-Apple), [MyPet-Cross](https://github.com/Gokulakrishnan610/MyPet-Cross) |
-| Publish command | `python3 ~/Downloads/publish-nova.py --push "message"` |
+| Publish command | `python3 ~/Downloads/publish-rova.py --push "message"` |
 
 The old single repo `Gokulakrishnan610/MyPet` was deleted on 1 December 2026.
 
@@ -28,7 +28,7 @@ The old single repo `Gokulakrishnan610/MyPet` was deleted on 1 December 2026.
 - [x] "Switch to Claude" only when the setting is on
 - [x] Never types passwords, codes or card details
 - [x] Quick vs extended planning (simple tasks fast, complex tasks deep with sub-steps)
-- [x] Password delegation popup (secure macOS dialog, user types, NOVA fills without seeing it)
+- [x] Password delegation popup (secure macOS dialog, user types, Rova fills without seeing it)
 - [x] Full-Chromium browsing with ad/tracker blocking (`browse` tool)
 - [x] More model suggestions in the everyday list (dolphin-phi, dolphin3)
 - [x] Scaled model suggestions for 8 GB, 16 GB, 32 GB+ Macs
@@ -62,7 +62,7 @@ folder listing, file reading, a user skill, coding, app opening, date and time.
 - [x] Clipboard history (memory only) and translate/summarise/fix/explain/reply actions
 - [x] Screen help (⌥⇧Space), PDF/Word/text questions, project mode with test and build detection
 - [x] Downloads clean-up with undo, weekly summary, save-as-skill, resume after quit
-- [x] Faster model for short questions, MCP presets, Services → Ask NOVA, first-run setup, pet moods
+- [x] Faster model for short questions, MCP presets, Services → Ask Rova, first-run setup, pet moods
 
 Checked end to end: weather, headlines, page watch, PDF and Word answers, clean-up and undo, clipboard translation,
 resume, fast model, save-as-skill, weekly summary, settings and setup screens.
@@ -71,7 +71,7 @@ price watch alerts, the first-run model download.
 
 ### Permissions and README (6 December 2026)
 - [x] Builds signed with the Apple Development certificate when present, so permissions survive rebuilds
-- [x] Screen Recording row: Allow, Open Settings, Restart NOVA, Reset NOVA's entry; Accessibility rechecks live
+- [x] Screen Recording row: Allow, Open Settings, Restart Rova, Reset Rova's entry; Accessibility rechecks live
 - [x] Installed to /Applications as version 0.2.0
 - [x] Expanded README with system design, agent engine, tools, models, security, flows and file reference
 
@@ -93,7 +93,7 @@ import button. The credential popup needs a real sign-in test. Amazon may rate-l
 - The chat window and the Computer Connection window render blank when captured off screen. They need a capture from the running app with a demo profile (never the real desktop).
 
 ### Testing still owed
-- iPhone: latest build features (history, alarms list, QR pairing, Mac Agent, live view), "Hey Nova" accuracy
+- iPhone: latest build features (history, alarms list, QR pairing, Mac Agent, live view), "Hey Rova" accuracy
 - Mac: agent started from a phone, a remote Ollama server, the Apple model option in the app
 
 ### Larger items

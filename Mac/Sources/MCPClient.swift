@@ -1,6 +1,6 @@
 import Foundation
 
-/// Connects to MCP (Model Context Protocol) servers listed in NOVA/mcp.json, in the usual `mcpServers` format:
+/// Connects to MCP (Model Context Protocol) servers listed in Rova/mcp.json, in the usual `mcpServers` format:
 /// {"mcpServers": {"name": {"command": "npx", "args": ["-y", "pkg"], "env": {}, "autoApprove": ["tool"]}}}
 enum MCPHub {
     struct ServerConfig: Decodable {
@@ -12,8 +12,8 @@ enum MCPHub {
     }
     private struct File: Decodable { var mcpServers: [String: ServerConfig] }
 
-    static var configFile: URL { NovaHome.folder.appending(path: "mcp.json") }
-    private static var cacheFile: URL { NovaHome.folder.appending(path: "mcp-tools-cache.json") }
+    static var configFile: URL { RovaHome.folder.appending(path: "mcp.json") }
+    private static var cacheFile: URL { RovaHome.folder.appending(path: "mcp-tools-cache.json") }
     private static let lock = NSLock()
     private static var live: [String: MCPServer] = [:]
 
@@ -90,8 +90,8 @@ enum MCPHub {
             throw ToolInput.Failure("“\(parts[0])” has no tool called “\(parts[1])”. Run mcp_tools to see them.")
         }
         if config.autoApprove?.contains(parts[1]) != true {
-            let preview = String(NovaTools.json(arguments).prefix(500))
-            guard NovaTools.confirm("NOVA wants to use “\(parts[1])” from the MCP server “\(parts[0])”.\n\n\(preview)") else {
+            let preview = String(RovaTools.json(arguments).prefix(500))
+            guard RovaTools.confirm("Rova wants to use “\(parts[1])” from the MCP server “\(parts[0])”.\n\n\(preview)") else {
                 throw ToolInput.Failure("The user denied this action.")
             }
         }
@@ -139,7 +139,7 @@ final class MCPServer {
         _ = try request("initialize", [
             "protocolVersion": "2025-06-18",
             "capabilities": [String: Any](),
-            "clientInfo": ["name": "NOVA", "version": "1.0"],
+            "clientInfo": ["name": "Rova", "version": "1.0"],
         ], timeout: 60)
         try send(["jsonrpc": "2.0", "method": "notifications/initialized"])
     }
@@ -189,7 +189,7 @@ final class MCPServer {
         while Date() < deadline {
             if signal.wait(timeout: .now() + 0.25) == .success { ready = true; break }
             if !process.isRunning { break }
-            if FileManager.default.fileExists(atPath: NovaTools.stopFile.path) { break }
+            if FileManager.default.fileExists(atPath: RovaTools.stopFile.path) { break }
         }
         lock.lock()
         let reply = replies.removeValue(forKey: id)

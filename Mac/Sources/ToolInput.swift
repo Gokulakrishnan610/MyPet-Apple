@@ -4,8 +4,8 @@ import ImageIO
 import UniformTypeIdentifiers
 import Vision
 
-/// Low-level Mac control used by the `novactl` tool layer: pointer, keyboard, screen capture, OCR and accessibility.
-/// Everything here is synchronous so it can run in the headless `NOVA tool …` process.
+/// Low-level Mac control used by the `rovactl` tool layer: pointer, keyboard, screen capture, OCR and accessibility.
+/// Everything here is synchronous so it can run in the headless `Rova tool …` process.
 enum ToolInput {
     struct Failure: LocalizedError {
         let message: String
@@ -21,14 +21,14 @@ enum ToolInput {
     static func requireAccessibility() throws {
         guard AXIsProcessTrusted() else {
             _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
-            throw Failure("Accessibility access is off. Ask the user to enable NOVA in System Settings → Privacy & Security → Accessibility, then retry.")
+            throw Failure("Accessibility access is off. Ask the user to enable Rova in System Settings → Privacy & Security → Accessibility, then retry.")
         }
     }
 
     static func requireScreen() throws {
         guard CGPreflightScreenCaptureAccess() else {
             _ = CGRequestScreenCaptureAccess()
-            throw Failure("Screen Recording access is off. Ask the user to enable NOVA in System Settings → Privacy & Security → Screen Recording, then retry.")
+            throw Failure("Screen Recording access is off. Ask the user to enable Rova in System Settings → Privacy & Security → Screen Recording, then retry.")
         }
     }
 
@@ -42,10 +42,10 @@ enum ToolInput {
         return CGPoint(x: min(max(point.x, 0), size.width - 1), y: min(max(point.y, 0), size.height - 1))
     }
 
-    /// Tells the NOVA app to animate its on-screen cursor overlay.
+    /// Tells the Rova app to animate its on-screen cursor overlay.
     static func announce(_ point: CGPoint, _ label: String) {
         DistributedNotificationCenter.default().postNotificationName(
-            .init("local.nova.cursor"), object: nil,
+            .init("local.rova.cursor"), object: nil,
             userInfo: ["x": Double(point.x), "y": Double(point.y), "label": label],
             deliverImmediately: true)
     }
@@ -184,7 +184,7 @@ enum ToolInput {
     /// Captures the main display scaled to logical points, so image pixels equal click coordinates.
     static func captureImage() throws -> CGImage {
         try requireScreen()
-        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("nova-\(UUID().uuidString).png")
+        let temp = FileManager.default.temporaryDirectory.appendingPathComponent("rova-\(UUID().uuidString).png")
         defer { try? FileManager.default.removeItem(at: temp) }
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
@@ -193,7 +193,7 @@ enum ToolInput {
         task.waitUntilExit()
         guard let source = CGImageSourceCreateWithURL(temp as CFURL, nil),
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-            throw Failure("Screen capture failed. Check Screen Recording access for NOVA.")
+            throw Failure("Screen capture failed. Check Screen Recording access for Rova.")
         }
         return image
     }
@@ -278,7 +278,7 @@ enum ToolInput {
                 $0.localizedName?.caseInsensitiveCompare(appName) == .orderedSame || $0.bundleIdentifier == appName
             }
             guard matches.count == 1, let match = matches.first else {
-                throw Failure("Couldn’t identify a single running app named “\(appName)”. Use `novactl apps` to check its name or bundle identifier.")
+                throw Failure("Couldn’t identify a single running app named “\(appName)”. Use `rovactl apps` to check its name or bundle identifier.")
             }
             app = match
         } else {
@@ -348,7 +348,7 @@ enum ToolInput {
         let exact = items.filter { $0.label.lowercased() == wanted }
         let partial = items.filter { $0.label.lowercased().contains(wanted) }
         let matches = exact.isEmpty ? partial : exact
-        guard !matches.isEmpty else { throw Failure("No control matched “\(label)”. Run `novactl ui` or `novactl ocr` to see what is on screen.") }
+        guard !matches.isEmpty else { throw Failure("No control matched “\(label)”. Run `rovactl ui` or `rovactl ocr` to see what is on screen.") }
         if matches.count > 1 && index == nil {
             let list = matches.prefix(8).enumerated().map { "#\($0.offset) \($0.element.role) “\($0.element.label)” at (\($0.element.x),\($0.element.y))" }
             throw Failure("\(matches.count) controls matched “\(label)”. Re-run with --index N. " + list.joined(separator: "; "))
