@@ -55,7 +55,10 @@ Checked end to end with qwen3:4b-instruct: MCP call through the agent (local tes
 Amazon prices, the Chrome fallback when Amazon limits visits, `browse` on a live page, memory save and recall, reminder firing in the app, battery, volume,
 folder listing, file reading, a user skill, coding, app opening, date and time.
 
-Still to check: YouTube inside a multi-step plan, the declined-reply retry with a Dolphin model downloaded, the Ollama-app
+Also checked on 6 December: YouTube inside a three-step plan (Believer played in Chrome, then an answer and a timer),
+and the declined-reply retry (qwen2.5:1.5b declined a college-fest diss track; dolphin-phi:2.7b wrote it).
+
+Still to check: the Ollama-app
 import button. The credential popup needs a real sign-in test. Amazon may rate-limit repeated price checks.
 
 ## Not finished

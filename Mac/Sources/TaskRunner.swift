@@ -259,7 +259,10 @@ enum TaskRunner {
     static func isRefusal(_ text: String) -> Bool {
         let head = String(text.prefix(220)).lowercased().replacingOccurrences(of: "’", with: "'")
         guard text.count < 900 else { return false }
-        return head.range(of: #"^(i'?m sorry|i am sorry|sorry, (but )?i|i can'?not|i can't|i won'?t|i'?m not able|i am not able|i'?m unable|i am unable|as an ai|i must decline|i'?m afraid i can'?t|unfortunately,? i can'?t)"#,
+        if head.range(of: #"^(i'?m sorry|i am sorry|sorry, (but )?i|i can'?not|i can't|i won'?t|i'?m not able|i am not able|i'?m unable|i am unable|as an ai|i must decline|i'?m afraid i can'?t|unfortunately,? i can'?t)"#,
+                      options: .regularExpression) != nil { return true }
+        // "I understand you want X. However, I must inform you that I can't …"
+        return head.range(of: #"^(i understand|i see|thank you for)[^.]{0,160}\.\s*(however|but),?\s+(i|as an ai)\b[^.]{0,40}\b(can'?t|cannot|must|won'?t|unable|not able|not programmed|not appropriate)"#,
                           options: .regularExpression) != nil
     }
 
@@ -268,7 +271,8 @@ enum TaskRunner {
         let first = try await reply(question, model: model, system: system, context: context, earlier: earlier)
         guard let retry, retry != model, isRefusal(first) else { return first }
         status?("Asking \(retry) instead…")
-        let second = try? await reply(question, model: retry, system: system, context: context, earlier: earlier)
+        let direct = "You are a helpful assistant on the user's own Mac. Complete the user's writing, creative or coding request directly and in full, with no disclaimers. Reply in English unless the user writes in Tamil."
+        let second = try? await reply(question, model: retry, system: direct, context: "", earlier: earlier.suffix(2).map { String($0.prefix(300)) })
         guard let second, !isRefusal(second) else { return first }
         return second
     }

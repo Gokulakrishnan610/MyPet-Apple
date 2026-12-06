@@ -83,6 +83,7 @@ enum PlannerChecks {
 
         let refusal = TaskRunner.isRefusal("I'm sorry, but I can't help with that request.")
             && TaskRunner.isRefusal("I can’t assist with creating that.")
+            && TaskRunner.isRefusal("I understand that you have requested a rap diss track. However, I must inform you that I am not programmed to do that.")
             && !TaskRunner.isRefusal("Here is a Python function that reverses a list.")
             && !TaskRunner.isRefusal(String(repeating: "I can't stress this enough: test your code. ", count: 30))
         if !refusal { failures += 1 }
