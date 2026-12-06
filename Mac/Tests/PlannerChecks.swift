@@ -37,6 +37,71 @@ enum PlannerChecks {
         expect("send a whatsapp message to Ravi saying I'm late", [(.computer, nil)])
         expect("log in to my college portal, my password is Hunter2024", [(.computer, nil)])
 
+        expect("remember that my favourite editor is VS Code", [(.remember, "my favourite editor is VS Code")])
+        expect("remind me to drink water in 20 minutes", [(.reminder, "drink water")])
+        expect("remind me at 6:30 pm to call amma", [(.reminder, "call amma")])
+        expect("every day at 8am, tell me the weather in Chennai", [(.schedule, "tell me the weather in Chennai")])
+        expect("check the price of airpods pro on amazon every 6 hours", [(.schedule, "check the price of airpods pro on amazon")])
+        expect("set volume to 40", [(.system, "volume 40")])
+        expect("mute", [(.system, "mute")])
+        expect("turn on dark mode", [(.system, "dark")])
+        expect("what's my battery?", [(.system, "battery")])
+        expect("lock the screen", [(.system, "lock")])
+        expect("what time is it and what's today's date?", [(.system, "now")])
+        expect("what is the time in London?", [(.chat, nil)])
+
+        func when(_ text: String, repeats: Bool, line: Int = #line) {
+            let base = Date(timeIntervalSince1970: 1_800_000_000)
+            let parsed = Schedules.parse(text, now: base)
+            let ok = parsed != nil && parsed!.0 > base && (parsed!.1 != nil) == repeats
+            if !ok { failures += 1 }
+            print(ok ? "ok  " : "FAIL", "when “\(text)” →", parsed.map { "\($0.0) every \($0.1 ?? 0)" } ?? "nil")
+        }
+        when("in 10 minutes", repeats: false)
+        when("at 18:30", repeats: false)
+        when("6pm", repeats: false)
+        when("tomorrow at 9am", repeats: false)
+        when("every 2 hours", repeats: true)
+        when("every day at 8:00", repeats: true)
+        when("daily 7am", repeats: true)
+        let badWhen = Schedules.parse("whenever", now: .now) == nil && Schedules.parse("every 10 seconds", now: .now) == nil
+        if !badWhen { failures += 1 }
+        print(badWhen ? "ok  " : "FAIL", "unclear or too-frequent times are refused")
+
+        let skill = UserSkills.parse("---\nname: standup\ndescription: Write my daily standup from git log\n---\n1. Run git log\n2. Summarise", fallbackName: "x")
+        let skillOK = skill.name == "standup" && skill.description.hasPrefix("Write my daily") && skill.body.hasPrefix("1. Run")
+        if !skillOK { failures += 1 }
+        print(skillOK ? "ok  " : "FAIL", "SKILL.md front matter →", skill.name, "|", skill.description)
+
+        let path = (try? NovaTools.filePath("~/.ssh/id_ed25519")) == nil && (try? NovaTools.filePath("~/Documents/notes.txt")) != nil
+        if !path { failures += 1 }
+        print(path ? "ok  " : "FAIL", "file tools refuse key and password stores")
+
+        let memoryOK = (try? LongMemory.remember("my password is Hunter2024")) == nil
+        if !memoryOK { failures += 1 }
+        print(memoryOK ? "ok  " : "FAIL", "memory refuses passwords")
+
+        let refusal = TaskRunner.isRefusal("I'm sorry, but I can't help with that request.")
+            && TaskRunner.isRefusal("I can’t assist with creating that.")
+            && !TaskRunner.isRefusal("Here is a Python function that reverses a list.")
+            && !TaskRunner.isRefusal(String(repeating: "I can't stress this enough: test your code. ", count: 30))
+        if !refusal { failures += 1 }
+        print(refusal ? "ok  " : "FAIL", "declined replies are detected, normal answers are not")
+
+        let parallel = PlanStep(skill: .webAnswer, input: "x").isIndependent && PlanStep(skill: .shop, input: "x").isIndependent
+            && !PlanStep(skill: .computer, input: "x").isIndependent && !PlanStep(skill: .chat, input: "x").isIndependent
+        if !parallel { failures += 1 }
+        print(parallel ? "ok  " : "FAIL", "only lookups run in parallel")
+
+        let scratch = FileManager.default.temporaryDirectory.appending(path: "nova-undo-\(UUID().uuidString).txt")
+        try? "before".write(to: scratch, atomically: true, encoding: .utf8)
+        FileSnapshots.take(scratch)
+        try? "after".write(to: scratch, atomically: true, encoding: .utf8)
+        let restored = (try? FileSnapshots.undo()) != nil && (try? String(contentsOf: scratch, encoding: .utf8)) == "before"
+        try? FileManager.default.removeItem(at: scratch)
+        if !restored { failures += 1 }
+        print(restored ? "ok  " : "FAIL", "undo restores a file NOVA changed")
+
         let secret = "log in with username gokul and password is Hunter2024 then open the dashboard"
         let redacted = Credentials.redact(secret)
         let guardOK = Credentials.containsSecret(secret) && !redacted.contains("Hunter2024")

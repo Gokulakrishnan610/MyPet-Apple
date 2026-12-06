@@ -52,7 +52,7 @@ enum NovaTools {
         SAFETY
           confirm "question"            Ask the user Allow/Deny before an irreversible or outward-facing action.
           applescript "code"            Run AppleScript after the user approves.
-        """
+        """ + "\n" + powerManual
 
     // MARK: Entry point
 
@@ -68,7 +68,11 @@ enum NovaTools {
 
     static func perform(_ name: String, arguments: [String]) -> [String: Any] {
         do {
-            if FileManager.default.fileExists(atPath: stopFile.path) { throw ToolInput.Failure("The user pressed Stop. End your turn now.") }
+            if let made = (try? FileManager.default.attributesOfItem(atPath: stopFile.path))?[.modificationDate] as? Date {
+                // A marker left behind by a run that ended long ago must not block later tools.
+                guard Date().timeIntervalSince(made) > 600 else { throw ToolInput.Failure("The user pressed Stop. End your turn now.") }
+                try? FileManager.default.removeItem(at: stopFile)
+            }
             var result = try execute(name, Args(arguments))
             result["ok"] = true
             return result
@@ -93,7 +97,7 @@ enum NovaTools {
                 let item = raw[index]
                 if item.hasPrefix("--"), item.count > 2 {
                     let key = String(item.dropFirst(2))
-                    if ["app", "browser", "index", "at"].contains(key), index + 1 < raw.count {
+                    if ["app", "browser", "index", "at", "in"].contains(key), index + 1 < raw.count {
                         flags[key] = raw[index + 1]
                         index += 1
                         if key == "at", index + 1 < raw.count { flags["at"] = raw[index] + "," + raw[index + 1]; index += 1 }
@@ -331,6 +335,7 @@ enum NovaTools {
                 """)
             return ["sent": true]
         default:
+            if let result = try powerTool(name, a) { return result }
             throw ToolInput.Failure("Unknown tool “\(name)”. Run `novactl help`.")
         }
     }
@@ -493,6 +498,11 @@ enum NovaTools {
     /// Shows a native macOS popup asking the user to type a password, code or card number. The value is never logged.
     @discardableResult
     static func askCredential(fieldIsSecure: Bool, hint: String = "") -> String? {
+        NovaHome.onMain { credentialAlert(fieldIsSecure: fieldIsSecure, hint: hint) }
+    }
+
+    private static func credentialAlert(fieldIsSecure: Bool, hint: String) -> String? {
+        NSApp?.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "NOVA needs you to enter a credential"
         alert.informativeText = fieldIsSecure
@@ -516,6 +526,11 @@ enum NovaTools {
 
     /// Like askCredential but returns the value as a string for browser_fill. Never logged.
     static func askBrowserCredential(selector: String) -> String? {
+        NovaHome.onMain { browserCredentialAlert() }
+    }
+
+    private static func browserCredentialAlert() -> String? {
+        NSApp?.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "NOVA needs a credential for a web form"
         alert.informativeText = "A password, code or card field needs to be filled. Type the value below. NOVA fills it directly in the browser — it never sees, saves or sends it."

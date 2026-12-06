@@ -72,7 +72,6 @@ struct ModelSuggestion: Identifiable, Hashable {
         case vision = "Reading the screen and images"
         case reasoning = "Step-by-step reasoning"
         case tamil = "Tamil"
-        case unrestricted = "Unrestricted (fewer refusals)"
     }
     var id: String { name }
     let name: String
@@ -85,7 +84,9 @@ struct ModelSuggestion: Identifiable, Hashable {
         .init(name: "qwen2.5:3b", category: .agent, why: "Fast, reliable JSON for quick tasks"),
         .init(name: "llama3.2:3b", category: .agent, why: "Good general assistant"),
         .init(name: "phi4-mini", category: .agent, why: "Strong reasoning for its size"),
+        .init(name: "dolphin-phi:2.7b", category: .agent, why: "Small and direct; good for writing and project help"),
         .init(name: "qwen2.5:7b", category: .agent, why: "Noticeably smarter; needs 16 GB to run well"),
+        .init(name: "dolphin3:8b", category: .agent, why: "Capable general assistant for coding and writing; needs 16 GB"),
         .init(name: "llama3.3:70b", category: .agent, why: "Very capable; needs 48+ GB"),
         // Coding
         .init(name: "qwen2.5-coder:1.5b", category: .coding, why: "Quick code completions and small fixes"),
@@ -106,9 +107,5 @@ struct ModelSuggestion: Identifiable, Hashable {
         // Tamil
         .init(name: "gemma3:1b-it-qat", category: .tamil, why: "Small model with understandable Tamil"),
         .init(name: "gemma3:4b-it-qat", category: .tamil, why: "Better Tamil and English"),
-        // Unrestricted — won't refuse legitimate coding, creative and project tasks
-        .init(name: "dolphin-phi:2.7b", category: .unrestricted, why: "Small, fast, no refusals for coding and creative work"),
-        .init(name: "dolphin-mistral:7b", category: .unrestricted, why: "Strong and unrestricted; needs 16 GB"),
-        .init(name: "dolphin-llama3:8b", category: .unrestricted, why: "Very capable with no task refusals; needs 16 GB"),
     ]
 }

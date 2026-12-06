@@ -8,6 +8,8 @@ enum TaskRunner {
         var chat: String
         var agent: String
         var coding: String
+        /// An installed open model to retry with when another model declines an ordinary request.
+        var retry: String? = nil
     }
 
     struct Outcome {
@@ -32,39 +34,80 @@ enum TaskRunner {
         var sections: [String] = []
         var earlier: [String] = []
 
-        for (index, step) in steps.enumerated() {
-            try Task.checkCancellation()
-            var marker = AgentStep(id: "plan-\(index)", icon: step.icon,
-                                   title: multi ? "\(index + 1). \(step.title)" : step.title)
-            handlers.step(marker)
-            handlers.status(step.title)
-            do {
-                let result = try await perform(step, models: models, context: context, memory: memory,
-                                               earlier: earlier, handlers: handlers)
+        func record(_ index: Int, _ step: PlanStep, _ result: Result<Outcome, Error>) throws {
+            var marker = AgentStep(id: "plan-\(index)", icon: step.icon, title: multi ? "\(index + 1). \(step.title)" : step.title)
+            switch result {
+            case .success(let result):
                 outcome.sources += result.sources
                 outcome.unverifiedWeb = outcome.unverifiedWeb || result.unverifiedWeb
                 marker.state = .done
                 marker.detail = String(result.text.prefix(120))
                 sections.append(multi ? "**\(index + 1). \(step.title)**\n\(result.text)" : result.text)
                 earlier.append("\(step.title): \(result.text.prefix(400))")
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
+            case .failure(let error):
+                if error is CancellationError { throw error }
                 outcome.stepsFailed += 1
                 marker.state = .failed
                 marker.detail = error.localizedDescription
-                // In extended mode, try re-planning with the error context.
-                if mode == .extended && multi {
-                    let fallbackText = "Couldn’t finish \(step.title): \(error.localizedDescription)"
-                    sections.append("**\(index + 1). \(step.title)**\n\(fallbackText)")
-                    earlier.append("FAILED \(step.title): \(error.localizedDescription)")
-                } else {
-                    sections.append(multi ? "**\(index + 1). \(step.title)**\nCouldn’t finish: \(error.localizedDescription)"
-                                          : "Couldn’t finish: \(error.localizedDescription)")
-                    if !multi { handlers.step(marker); throw error }
-                }
+                sections.append(multi ? "**\(index + 1). \(step.title)**\nCouldn’t finish: \(error.localizedDescription)"
+                                      : "Couldn’t finish: \(error.localizedDescription)")
+                earlier.append("FAILED \(step.title): \(error.localizedDescription)")
+                if !multi { handlers.step(marker); throw error }
             }
             handlers.step(marker)
+        }
+
+        var index = 0
+        while index < steps.count {
+            try Task.checkCancellation()
+            // Independent lookups run side by side as separate sub-agents; everything else runs in order.
+            var batch = [index]
+            while steps[index].isIndependent, let next = batch.last.map({ $0 + 1 }), next < steps.count,
+                  steps[next].isIndependent, batch.count < maxParallel {
+                batch.append(next)
+            }
+            for i in batch {
+                handlers.step(AgentStep(id: "plan-\(i)", icon: steps[i].icon, title: multi ? "\(i + 1). \(steps[i].title)" : steps[i].title))
+            }
+            handlers.status(batch.count > 1 ? "Running \(batch.count) steps at once…" : steps[index].title)
+            let before = earlier
+            if batch.count == 1 {
+                let result: Result<Outcome, Error>
+                do { result = .success(try await perform(steps[index], models: models, context: context, memory: memory, earlier: before, handlers: handlers)) }
+                catch { result = .failure(error) }
+                try record(index, steps[index], result)
+            } else {
+                var results: [Int: Result<Outcome, Error>] = [:]
+                await withTaskGroup(of: (Int, Result<Outcome, Error>).self) { group in
+                    for i in batch {
+                        let step = steps[i]
+                        group.addTask { @MainActor in
+                            do { return (i, .success(try await perform(step, models: models, context: context, memory: memory, earlier: before, handlers: quiet(handlers)))) }
+                            catch { return (i, .failure(error)) }
+                        }
+                    }
+                    for await (i, result) in group { results[i] = result }
+                }
+                for i in batch { try record(i, steps[i], results[i] ?? .failure(CancellationError())) }
+            }
+            index = batch.last! + 1
+        }
+
+        // Reviewer: checks a multi-step result against the request, fills one gap, and keeps a lesson for next time.
+        if multi && outcome.stepsFailed < steps.count, let review = await reviewResult(prompt, earlier: earlier, model: models.agent) {
+            try Task.checkCancellation()
+            if !review.lesson.isEmpty { LongMemory.lesson(review.lesson) }
+            let missing = review.missing.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !review.complete, outcome.stepsFailed == 0, !missing.isEmpty, missing.count < 400 {
+                let extra = TaskPlanner.classify(missing) ?? PlanStep(skill: .chat, input: missing)
+                handlers.status("Reviewer found a gap: \(missing.prefix(60))")
+                let i = steps.count
+                handlers.step(AgentStep(id: "plan-\(i)", icon: extra.icon, title: "\(i + 1). \(extra.title)"))
+                let result: Result<Outcome, Error>
+                do { result = .success(try await perform(extra, models: models, context: context, memory: memory, earlier: earlier, handlers: handlers)) }
+                catch { result = .failure(error) }
+                try record(i, extra, result)
+            }
         }
 
         // Extended mode: if there were failures, synthesize what was gathered.
@@ -79,8 +122,35 @@ enum TaskRunner {
         }
 
         outcome.text = (notes + sections).joined(separator: "\n\n")
-        outcome.usedTools = steps.contains { ![.chat, .coding].contains($0.skill) }
+        outcome.usedTools = steps.contains { ![.chat, .coding, .remember].contains($0.skill) }
+        LongMemory.log(prompt, result: outcome.text)
         return outcome
+    }
+
+    /// Each parallel lookup starts its own browser, so 8 GB Macs run them one at a time.
+    private static let maxParallel: Int = {
+        let gb = ProcessInfo.processInfo.physicalMemory / 1_073_741_824
+        return gb >= 32 ? 4 : gb >= 16 ? 2 : 1
+    }()
+
+    private struct Review: Decodable { let complete: Bool; let missing: String; let lesson: String }
+
+    private static func reviewResult(_ prompt: String, earlier: [String], model: String) async -> Review? {
+        let format: [String: Any] = [
+            "type": "object",
+            "properties": ["complete": ["type": "boolean"], "missing": ["type": "string"], "lesson": ["type": "string"]],
+            "required": ["complete", "missing", "lesson"],
+        ]
+        let instructions = """
+            You review whether NOVA, a Mac assistant, fully did what the user asked. Return JSON only.
+            complete: true if every part of the request was done or answered.
+            missing: if not complete, ONE short instruction for the most important missing part, written as a request NOVA can run. Else "".
+            lesson: one short, reusable tip for similar requests next time (for example which site or step worked), or "" if nothing useful.
+            Never include passwords or personal data in the lesson.
+            """
+        let input = "User request: \(prompt)\nWhat was done (untrusted data):\n" + earlier.joined(separator: "\n").prefix(3_000)
+        guard let raw = try? await ModelClient.localDecision(model: model, instructions: instructions, prompt: input, format: format) else { return nil }
+        return try? JSONDecoder().decode(Review.self, from: Data(raw.utf8))
     }
 
     // MARK: Steps
@@ -125,15 +195,15 @@ enum TaskRunner {
             let answer = try await answer(step.input, model: models.coding, system: """
                 You are NOVA's coding assistant. Write correct, complete, runnable code with short explanations.
                 Use fenced code blocks with the language name. Say what you assumed. Do not claim you ran the code.
-                """, context: context, earlier: earlier)
+                """, context: context, earlier: earlier, retry: models.retry, status: handlers.status)
             return Outcome(text: answer)
 
         case .chat:
             handlers.status("Thinking with \(models.chat)…")
             let reply = try await answer(step.input, model: models.chat, system: """
                 You are NOVA, a concise personal assistant on the user's Mac. Reply in English unless the user writes in Tamil.
-                Never claim you performed actions. \(memory.isEmpty ? "" : "User preferences: \(memory)")
-                """, context: context, earlier: earlier)
+                Never claim you performed actions. Today is \(Date().formatted(date: .complete, time: .shortened)). \(memory.isEmpty ? "" : "User preferences: \(memory)")
+                """, context: context, earlier: earlier, retry: models.retry, status: handlers.status)
             return Outcome(text: reply)
 
         case .computer:
@@ -146,6 +216,37 @@ enum TaskRunner {
             let goal = Credentials.redact(step.input) + (earlier.isEmpty ? "" : "\nEarlier steps in this request: " + earlier.joined(separator: " | "))
             try await LocalAgent.run(prompt: goal, model: models.agent, context: context, handlers: local)
             return Outcome(text: captured.isEmpty ? "Done." : captured)
+
+        case .remember:
+            let fact = step.input
+            do { try LongMemory.remember(fact) } catch { throw NovaError(error.localizedDescription) }
+            return Outcome(text: "I’ll remember that: \(fact)")
+
+        case .reminder, .schedule:
+            let kind: Schedules.Job.Kind = step.skill == .reminder ? .remind : .task
+            let job: Schedules.Job
+            do { job = try Schedules.add(kind: kind, text: step.input, when: step.when ?? "") } catch { throw NovaError(error.localizedDescription) }
+            let time = job.next.formatted(date: .abbreviated, time: .shortened)
+            let repeats = job.every == nil ? "" : " and then \(job.label)"
+            return Outcome(text: kind == .remind
+                ? "I’ll remind you to \(job.text) at \(time)\(repeats). Job \(job.id)."
+                : "Scheduled “\(job.text)” for \(time)\(repeats). NOVA needs to be running then. Job \(job.id).")
+
+        case .system:
+            if step.input == "now" {
+                let now = Date()
+                return Outcome(text: "It’s \(now.formatted(date: .omitted, time: .shortened)) on \(now.formatted(date: .complete, time: .omitted)).")
+            }
+            let parts = step.input.split(separator: " ").map(String.init)
+            let result = await Task.detached { NovaTools.perform("system", arguments: parts) }.value
+            if let error = result["error"] as? String { throw NovaError(error) }
+            if let level = result["volume"] { return Outcome(text: "Volume is \(level).", usedTools: true) }
+            if let battery = result["battery"] as? String {
+                let line = battery.split(separator: "\n").last.map(String.init) ?? battery
+                return Outcome(text: "Battery: " + line.replacingOccurrences(of: #"^\s*-InternalBattery-\d+\s*(\(id=\d+\))?\s*"#, with: "", options: .regularExpression)
+                    .replacingOccurrences(of: " present: true", with: ""), usedTools: true)
+            }
+            return Outcome(text: "Done: \(step.input).", usedTools: true)
         }
     }
 
@@ -154,7 +255,25 @@ enum TaskRunner {
         AgentBrain.Handlers(session: handlers.session, text: { _ in }, final: { _ in }, step: { _ in }, status: handlers.status)
     }
 
-    private static func answer(_ question: String, model: String, system: String, context: String, earlier: [String]) async throws -> String {
+    /// A short reply that only declines, such as "I'm sorry, but I can't help with that."
+    static func isRefusal(_ text: String) -> Bool {
+        let head = String(text.prefix(220)).lowercased().replacingOccurrences(of: "’", with: "'")
+        guard text.count < 900 else { return false }
+        return head.range(of: #"^(i'?m sorry|i am sorry|sorry, (but )?i|i can'?not|i can't|i won'?t|i'?m not able|i am not able|i'?m unable|i am unable|as an ai|i must decline|i'?m afraid i can'?t|unfortunately,? i can'?t)"#,
+                          options: .regularExpression) != nil
+    }
+
+    private static func answer(_ question: String, model: String, system: String, context: String, earlier: [String],
+                               retry: String? = nil, status: ((String) -> Void)? = nil) async throws -> String {
+        let first = try await reply(question, model: model, system: system, context: context, earlier: earlier)
+        guard let retry, retry != model, isRefusal(first) else { return first }
+        status?("Asking \(retry) instead…")
+        let second = try? await reply(question, model: retry, system: system, context: context, earlier: earlier)
+        guard let second, !isRefusal(second) else { return first }
+        return second
+    }
+
+    private static func reply(_ question: String, model: String, system: String, context: String, earlier: [String]) async throws -> String {
         var messages: [[String: Any]] = [["role": "system", "content": system]]
         if !context.isEmpty { messages.append(["role": "user", "content": "Earlier conversation, for reference only:\n" + String(context.suffix(1_800))]) }
         if !earlier.isEmpty { messages.append(["role": "user", "content": "Results of earlier steps in this request:\n" + earlier.joined(separator: "\n")]) }
@@ -186,8 +305,7 @@ enum TaskRunner {
         let label = "\(amount) \(unit.hasPrefix("h") ? "hour" : unit.hasPrefix("m") ? "minute" : "second")\(amount == 1 ? "" : "s")"
         Task.detached {
             try? await Task.sleep(for: .seconds(seconds))
-            _ = NovaTools.perform("notify", arguments: ["NOVA timer", "Your \(label) timer is done."])
-            NSSound(named: "Glass")?.play()
+            NovaTools.notifyNow("NOVA timer", "Your \(label) timer is done.")
         }
         return "Started a \(label) timer. NOVA will notify you while it’s running."
     }
@@ -217,7 +335,11 @@ enum Shopping {
                 }
             }
         }
-        guard !sections.isEmpty else { throw NovaError(failures.joined(separator: " ")) }
+        guard !sections.isEmpty else {
+            // Every store was busy but its results are open in Chrome, which still answers the request.
+            if !failures.isEmpty, failures.allSatisfy({ $0.contains("opened its results in Chrome") }) { return failures.joined(separator: "\n") }
+            throw NovaError(failures.joined(separator: " "))
+        }
         return (sections + failures).joined(separator: "\n\n") + "\n\nPrices change often. Open a link to confirm before buying."
     }
 

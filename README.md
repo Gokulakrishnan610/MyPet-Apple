@@ -60,9 +60,11 @@ Nothing needs a cloud account. Claude, Groq and OpenRouter are optional and off 
 | **Model manager** | Download, delete, add any model from Ollama's library by name, see size, details and a memory-fit badge |
 | **Your own server** | Point NOVA at another Ollama server, for example one your team hosts |
 | **Agent** | Quick or extended planning, built-in skills (YouTube, prices, web, coding), ad-blocked Chromium `browse` tool, or step-by-step app control. Local by default, Claude Code optional |
+| **Several agents** | Runs independent lookups side by side, reviews multi-step results and learns short lessons, connects to MCP servers, and retries a declined reply with another installed model |
+| **Files, memory and schedules** | Reads and edits files and runs Terminal commands after you approve, remembers what you ask it to, follows your own skills, sets reminders and repeating tasks, and controls volume, appearance and more |
 | **Credential popup** | When a password or code is needed, a native macOS dialog lets you type it — NOVA fills it without ever seeing or saving it |
 | **Task queue** | Runs prompts one after another with optional “done when” checks, retries, and repeat rounds until stopped |
-| **Suggested models** | Reads this Mac's chip and GPU memory, suggests models by job (agent, coding, vision, reasoning, Tamil, unrestricted), scales from 8 GB to 64+ GB |
+| **Suggested models** | Reads this Mac's chip and GPU memory, suggests models by job (agent, coding, vision, reasoning, Tamil), scales from 8 GB to 64+ GB |
 | **Automation Studio** | Small reviewed workflows: JSON and Swift checks, accessibility button actions, browser checks |
 | **Voice** | Local Whisper dictation in English or Tamil, spoken replies, “Hey Nova” |
 | **Quick actions** | Open apps and sites, searches, timers, email drafts. `⌥ Space` opens NOVA |

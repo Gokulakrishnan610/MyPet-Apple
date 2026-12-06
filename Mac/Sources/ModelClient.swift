@@ -5,7 +5,16 @@ struct ModelConfig: Decodable {
     let primary, secondary, vision, tamil: String
     let localChoices: [String]
     let groq, openRouter: String
-    let context, outputTokens: Int
+    private let context, outputTokens: Int
+
+    /// Bigger Macs get longer context and answers; 8 GB keeps the file's values so models stay in memory.
+    private static let memoryScale: Int = {
+        let gb = ProcessInfo.processInfo.physicalMemory / 1_073_741_824
+        return gb >= 32 ? 4 : gb >= 16 ? 2 : 1
+    }()
+    var contextTokens: Int { context * Self.memoryScale }
+    var replyTokens: Int { outputTokens * min(Self.memoryScale, 2) }
+    static var decisionContext: Int { 4096 * memoryScale }
 
     static let current: Self = {
         let url = Bundle.main.url(forResource: "models", withExtension: "json")!
@@ -122,7 +131,7 @@ struct ModelClient {
         var body: [String: Any] = [
             "model": model, "stream": false, "format": format, "keep_alive": "45s",
             "messages": [["role": "system", "content": instructions], ["role": "user", "content": prompt]],
-            "options": ["num_ctx": 4096, "num_predict": 420, "temperature": 0],
+            "options": ["num_ctx": ModelConfig.decisionContext, "num_predict": 420, "temperature": 0],
         ]
         if model.hasPrefix("qwen3:") { body["think"] = false }
         let data = try await localRequest("chat", body: body, timeout: 90)
@@ -196,18 +205,18 @@ struct ModelClient {
             }
             request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
             if route == .groq {
-                body["max_completion_tokens"] = config.outputTokens * 2
+                body["max_completion_tokens"] = config.replyTokens * 2
                 body["reasoning_effort"] = "medium"
             } else {
                 guard model == "openrouter/free" || model.hasSuffix(":free") else {
                     throw NovaError("NOVA accepts only free OpenRouter model IDs.")
                 }
-                body["max_tokens"] = config.outputTokens * 2
+                body["max_tokens"] = config.replyTokens * 2
             }
         } else {
             body["keep_alive"] = 0
-            body["options"] = ["num_ctx": config.context,
-                               "num_predict": thinking ? config.outputTokens * 2 : config.outputTokens,
+            body["options"] = ["num_ctx": config.contextTokens,
+                               "num_predict": thinking ? config.replyTokens * 2 : config.replyTokens,
                                "temperature": temperature]
             if model.hasPrefix("qwen3:") { body["think"] = thinking }
         }

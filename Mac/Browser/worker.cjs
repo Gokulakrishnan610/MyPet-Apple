@@ -134,6 +134,18 @@ async function storeOnly(context, store) {
   await context.routeWebSocket('**/*', socket => socket.close());
 }
 
+// Stores often redirect or re-render once after load; reading during that throws, so wait and read again.
+async function settledEvaluate(page, fn, arg) {
+  for (let attempt = 0; ; attempt++) {
+    try { return await page.evaluate(fn, arg); }
+    catch (error) {
+      if (attempt >= 2 || !/Execution context was destroyed|navigation/i.test(error.message)) throw error;
+      await page.waitForLoadState('domcontentloaded', { timeout: 8000 }).catch(() => {});
+      await page.waitForTimeout(800);
+    }
+  }
+}
+
 // Reads product names, prices and ratings from a store's public search page. Nothing is bought or added to a cart.
 async function shop(page, query, store) {
   const host = store.replace(/^www\./, '');
@@ -151,7 +163,7 @@ async function shop(page, query, store) {
   try {
     await page.waitForSelector(amazon ? '[data-component-type="s-search-result"]' : 'a[href*="/p/itm"]', { timeout: 6000 });
   } catch {
-    const text = await page.evaluate(() => document.body?.innerText || '');
+    const text = await settledEvaluate(page, () => document.body?.innerText || '');
     if (/rush hour|service unavailable|try again in a short while/i.test(text)) {
       throw new Error(`STORE_BUSY: ${host} is limiting visits right now.`);
     }
@@ -160,7 +172,7 @@ async function shop(page, query, store) {
     }
     throw new Error(`${host} did not show any products for that search.`);
   }
-  const rows = await page.evaluate(({ amazon, host }) => {
+  const rows = await settledEvaluate(page, ({ amazon, host }) => {
     const out = [];
     if (amazon) {
       for (const card of document.querySelectorAll('[data-component-type="s-search-result"]')) {
@@ -268,7 +280,7 @@ async function run() {
   }
   if (operation === 'browse') {
     if (!value?.startsWith('http')) throw new Error('Provide a full URL starting with http(s)://.');
-    const browser = await chromium.launch({ channel: 'chrome', headless: true, chromiumSandbox: true, timeout: 7000 });
+    const browser = await chromium.launch({ channel: 'chrome', headless: true, chromiumSandbox: true, timeout: 25000 });
     try {
       const context = await browser.newContext({
         acceptDownloads: false, serviceWorkers: 'block', javaScriptEnabled: true,
@@ -283,7 +295,7 @@ async function run() {
   if (!(['search', 'shop'].includes(operation) && value?.trim() && value.length <= 500) && !address) {
     throw new Error('Provide a public website URL or a search query.');
   }
-  const browser = await chromium.launch({ channel: 'chrome', headless: true, chromiumSandbox: true, timeout: 7000 });
+  const browser = await chromium.launch({ channel: 'chrome', headless: true, chromiumSandbox: true, timeout: 25000 });
   try {
     const context = await browser.newContext({
       // Store pages need their own inline scripts to finish; scripts from other files and sites stay blocked.

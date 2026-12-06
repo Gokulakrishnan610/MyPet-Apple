@@ -30,11 +30,32 @@ The old single repo `Gokulakrishnan610/MyPet` was deleted on 1 December 2026.
 - [x] Quick vs extended planning (simple tasks fast, complex tasks deep with sub-steps)
 - [x] Password delegation popup (secure macOS dialog, user types, NOVA fills without seeing it)
 - [x] Full-Chromium browsing with ad/tracker blocking (`browse` tool)
-- [x] Uncensored model suggestions (dolphin-phi, dolphin-mistral, dolphin-llama3)
+- [x] More model suggestions in the everyday list (dolphin-phi, dolphin3)
 - [x] Scaled model suggestions for 8 GB, 16 GB, 32 GB+ Macs
 - [x] More known sites and apps (Reddit, Stack Overflow, Figma, Canva, Notion, etc.)
 
-Still to check: YouTube inside a multi-step plan, Chrome fallback when Amazon rate-limits, the Ollama-app
+### Agent tools and fixes (6 December 2026)
+- [x] Primary model picker lists every downloaded model (it only offered the small built-in list before)
+- [x] Agent page refreshes its model list; Auto uses the strongest installed model; phone agent and web answers no longer use an undownloaded model
+- [x] Files and Terminal: read, list, find, write, edit, shell (writes and commands ask first)
+- [x] Long-term memory (MEMORY.md and daily logs) and user skills (SKILL.md folders)
+- [x] Reminders, scheduled and repeating requests, Reminders app items, with a list in Settings
+- [x] Mac controls: volume, mute, dark/light, battery, Wi-Fi, disk, lock, date and time, speak, ask the user
+- [x] Image questions use any installed image model; credential popups run on the main thread
+- [x] A Stop marker left over from an old run no longer blocks tools; reminders and timers always notify
+- [x] Context window scales with memory (16 GB and 32 GB Macs)
+
+- [x] Parallel sub-agents for independent lookups, sized to memory; reviewer that fills one gap and saves lessons
+- [x] MCP client (mcp.json, `mcpServers` format, approval unless autoApprove)
+- [x] Retry a declined chat or coding reply with another installed model (Dolphin by default)
+- [x] Undo for file writes and edits; long tool results saved to files; more actions for 7B+ models
+- [x] News answers from Google News headlines; browser launch timeout and store page-reload race fixed
+
+Checked end to end with qwen3:4b-instruct: MCP call through the agent (local test server), news headlines,
+Amazon prices, the Chrome fallback when Amazon limits visits, `browse` on a live page, memory save and recall, reminder firing in the app, battery, volume,
+folder listing, file reading, a user skill, coding, app opening, date and time.
+
+Still to check: YouTube inside a multi-step plan, the declined-reply retry with a Dolphin model downloaded, the Ollama-app
 import button. The credential popup needs a real sign-in test. Amazon may rate-limit repeated price checks.
 
 ## Not finished

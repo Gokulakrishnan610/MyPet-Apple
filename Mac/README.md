@@ -137,9 +137,27 @@ Built-in skills handle common tasks without clicking: YouTube playback in Chrome
 
 **Models.** *Settings → Agent* picks the planning model and the coding model, or leaves them on Automatic, which takes the best installed model (for example `qwen3:4b-instruct` for planning and `qwen2.5-coder:3b` for code). If NOVA's server uses a different folder from the Ollama app, *Settings → Models* offers to add the Ollama app's models without copying them (APFS clones).
 
-**Suggested for this Mac.** *Settings → Models* shows this Mac's chip, GPU cores, GPU memory budget and free disk, then suggests models by job (agent, coding, vision, reasoning, Tamil, and unrestricted), each marked *Runs well*, *Tight fit* or *Too large*, with Download. Suggestions scale from 8 GB to 64+ GB Macs — bigger machines see larger models as fitting.
+**Suggested for this Mac.** *Settings → Models* shows this Mac's chip, GPU cores, GPU memory budget and free disk, then suggests models by job (agent, coding, vision, reasoning, Tamil), each marked *Runs well*, *Tight fit* or *Too large*, with Download (or *Download anyway* for models that will run slowly). Suggestions scale from 8 GB to 64+ GB Macs, and bigger Macs also get a longer context window. The Primary model picker lists every downloaded model, and screenshots and image questions use whichever image model is installed.
 
-**Unrestricted models.** The suggestions include dolphin-phi, dolphin-mistral and dolphin-llama3 — models with fewer refusals for coding, creative and project work. They are legitimate open models from Ollama's library, not for malicious use.
+**Several agents on one request.** Independent lookups in a plan (web answers and store prices) run side by side as separate sub-agents: two at once on 16 GB Macs, four on 32 GB and up, one after another on 8 GB. After a multi-step request a reviewer checks the result against what you asked. If a part was missed it runs one more step, and it keeps a short lesson in `memory/lessons.md` that later requests can use.
+
+**News.** "Latest news about …" reads recent dated headlines from Google News and answers with sources, instead of guessing from general search results.
+
+**If a reply is declined.** When a chat or coding answer only declines an ordinary request, NOVA asks a second installed model (*Settings → Agent → If a reply is declined*). Automatic uses an installed Dolphin model.
+
+**Connected services (MCP).** *Settings → Agent → MCP servers* opens `mcp.json`, which uses the common `mcpServers` format (`command`, `args`, `env`). The agent lists the servers' tools and calls them. Each call asks first unless the tool is listed in that server's `autoApprove`.
+
+**Bigger models, longer plans.** 7B and larger models get more actions per step. Long tool results are saved to a file the agent can read in parts, so small models keep a short context.
+
+**Files and Terminal.** The agent can read files, list folders, find files with Spotlight, and look at images. Writing or editing a file and running a Terminal command always show Allow or Deny first, and NOVA keeps a copy of a file before changing it, so *undo* puts it back. Key, password and cookie stores (such as `~/.ssh` and Keychains) are off limits.
+
+**Memory.** Say "remember that …" and NOVA keeps the fact in `~/Library/Application Support/NOVA/MEMORY.md`. Finished requests are logged by day in `memory/`. Today's and yesterday's notes are given to the local agent, so follow-up questions work. Passwords and codes are never stored. *Settings → Agent → Saved memory* opens the file.
+
+**Your own skills.** Add a folder in `~/Library/Application Support/NOVA/skills/` with a `SKILL.md` file. The file starts with `name` and `description` lines between `---` markers, followed by the steps. When a request matches a skill, NOVA follows its steps. *Settings → Agent → Skills folder* opens the folder and adds an example skill.
+
+**Reminders and schedules.** "Remind me to stretch in 30 minutes", "remind me at 6:30 pm to call amma", "every day at 8am, summarise the news" or "check the price of airpods on amazon every 6 hours". Reminders show a notification. Scheduled requests run through the normal agent while NOVA is open. *Settings → Agent* lists them, with a button to remove each one. The agent can also add items to the Reminders app.
+
+**Mac controls.** Volume, mute, dark or light mode, battery, Wi-Fi, disk space, lock screen, the current date and time, reading text aloud, and asking you a question in a dialog when something is unclear.
 
 **Claude stays opt-in.** Local mode never suggests Claude unless *Suggest Claude when the local agent gets stuck* is on.
 

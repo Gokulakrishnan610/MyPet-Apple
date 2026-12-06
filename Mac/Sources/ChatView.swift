@@ -467,11 +467,70 @@ struct SettingsView: View {
     @State private var serverStatus = ""
     @State private var newModel = ""
     @State private var addStatus = ""
+    @State private var showSuggestions = true
 
     private var textModels: [String] {
         modelList.installedNames.filter { name in
             !["moondream", "qwen2.5vl", "llava", "nomic-embed", "mxbai-embed"].contains { name.hasPrefix($0) }
         }
+    }
+
+    private var primaryChoices: [String] {
+        var names = textModels
+        for name in ModelConfig.current.localChoices + [assistant.primary] where name != AppleModel.id && !names.contains(name) {
+            names.append(name)
+        }
+        return names
+    }
+
+    @State private var jobs = Schedules.load()
+
+    private var scheduledJobs: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Scheduled").font(.subheadline.bold())
+            if jobs.isEmpty {
+                Text("Nothing scheduled. Try “remind me to stretch in 30 minutes” or “every day at 8am, summarise today’s news”.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            ForEach(jobs) { job in
+                HStack(alignment: .top) {
+                    Image(systemName: job.kind == .remind ? "bell" : "calendar.badge.clock").foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(job.text).font(.caption).lineLimit(2)
+                        Text("\(job.next.formatted(date: .abbreviated, time: .shortened))\(job.every == nil ? "" : " · " + job.label)")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button { Schedules.remove(job.id); jobs = Schedules.load() } label: { Image(systemName: "xmark.circle") }
+                        .buttonStyle(.borderless).help("Remove")
+                }
+            }
+        }
+        .onAppear { jobs = Schedules.load() }
+    }
+
+    private func openNovaFile(_ url: URL, seed: String) {
+        NovaHome.ensure(url.deletingLastPathComponent())
+        if !FileManager.default.fileExists(atPath: url.path) { try? seed.write(to: url, atomically: true, encoding: .utf8) }
+        NSWorkspace.shared.open(url)
+    }
+
+    private func openSkills() {
+        let folder = UserSkills.folder
+        let sample = folder.appending(path: "daily-standup/SKILL.md")
+        if UserSkills.all().isEmpty {
+            NovaHome.ensure(sample.deletingLastPathComponent())
+            try? """
+                ---
+                name: daily-standup
+                description: Write my daily standup from today's git commits
+                ---
+                1. Ask which project folder to use if it is not known (use recall first).
+                2. Run: git -C <folder> log --since=yesterday --oneline
+                3. Write three short lines: Yesterday, Today, Blockers.
+                """.write(to: sample, atomically: true, encoding: .utf8)
+        }
+        NSWorkspace.shared.open(folder)
     }
 
     private var localAgentSettings: some View {
@@ -486,10 +545,23 @@ struct SettingsView: View {
                 Text("Automatic (\(chosen.coding))").tag("")
                 ForEach(textModels, id: \.self) { Text($0).tag($0) }
             }
+            Picker("If a reply is declined", selection: $assistant.retryModel) {
+                Text(chosen.retry.map { "Automatic (\($0))" } ?? "Automatic (none installed)").tag("")
+                ForEach(textModels, id: \.self) { Text($0).tag($0) }
+            }
             Text("NOVA plans each request into steps, uses built-in skills for YouTube, shop prices, web answers and apps, and operates other apps step by step. Bigger models plan better; see Models for what fits this Mac.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            scheduledJobs
+            HStack {
+                Button("Saved memory") { openNovaFile(LongMemory.file, seed: "# What NOVA remembers\n") }
+                Button("Skills folder") { openSkills() }
+                Button("MCP servers") { openNovaFile(MCPHub.configFile, seed: MCPHub.example) }
+            }
+            .controlSize(.small)
+            Text("NOVA remembers facts you ask it to keep, logs finished requests by day, and follows skills you add as folders with a SKILL.md file. All of it stays on this Mac. MCP servers in mcp.json add tools such as GitHub or Notion; each call asks first unless listed in autoApprove.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Toggle("Suggest Claude when the local agent gets stuck", isOn: $assistant.suggestClaude)
-            Text("Off: Local mode never suggests Claude. NOVA never types passwords, codes or card details, even if you include them in a request.")
+            Text("Off: Local mode never suggests Claude. When a password or code is needed, NOVA asks you in a secure popup and fills it without seeing or saving it.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -601,6 +673,7 @@ struct SettingsView: View {
             .padding(.horizontal, 16).padding(.vertical, 10)
         }
         .frame(width: 420)
+        .task(id: page) { await modelList.refresh() }
     }
 
     private var companion: some View {
@@ -671,7 +744,7 @@ struct SettingsView: View {
             }
             Picker("Primary model", selection: $assistant.primary) {
                 if AppleModel.status().ready { Text("Apple on-device (built in)").tag(AppleModel.id) }
-                ForEach(ModelConfig.current.localChoices, id: \.self) { Text($0) }
+                ForEach(primaryChoices, id: \.self) { Text($0).tag($0) }
             }
             if assistant.primary == AppleModel.id {
                 Text("Apple’s model runs inside macOS. It reads images too, but not Tamil, so NOVA still uses its Tamil model for Tamil.")
@@ -707,7 +780,6 @@ struct SettingsView: View {
             if !status.isEmpty { Text(status).font(.caption) }
         }
         .onAppear(perform: refresh)
-        .task { await modelList.refresh() }
     }
 
     private func addModel() {
@@ -773,7 +845,7 @@ struct SettingsView: View {
                         .controlSize(.small)
                 }
             }
-            DisclosureGroup("Suggested for this Mac") {
+            DisclosureGroup("Suggested for this Mac", isExpanded: $showSuggestions) {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(ModelSuggestion.Category.allCases, id: \.self) { category in
                         Text(category.rawValue).font(.caption.bold()).padding(.top, 4)
@@ -805,11 +877,13 @@ struct SettingsView: View {
             if row.installed {
                 Text("Installed").font(.caption2).foregroundStyle(.secondary)
             } else {
-                Button("Download") {
-                    addStatus = "Checking Ollama’s library…"
-                    Task { addStatus = await modelList.addAndDownload(row.suggestion.name) ?? "" }
+                Button(row.fit?.label == "May not fit" ? "Download anyway" : "Download") {
+                    addStatus = row.fit?.label == "May not fit"
+                        ? "\(row.suggestion.name) is bigger than this Mac’s GPU memory, so it will run slowly, partly on the CPU."
+                        : "Checking Ollama’s library…"
+                    Task { if let problem = await modelList.addAndDownload(row.suggestion.name) { addStatus = problem } }
                 }
-                .controlSize(.small).disabled(row.fit?.label == "May not fit")
+                .controlSize(.small)
             }
         }
     }

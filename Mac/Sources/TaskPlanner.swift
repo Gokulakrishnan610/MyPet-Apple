@@ -13,12 +13,21 @@ struct PlanStep: Codable, Equatable {
         case coding       // write or explain code with the coding model
         case chat         // answer from the local model, no actions
         case computer     // operate apps and websites step by step
+        case remember     // save a fact about the user
+        case reminder     // notify the user at a time
+        case schedule     // run a request later or on repeat
+        case system       // Mac controls: volume, appearance, battery, lock
     }
 
     var skill: Skill
     var input: String
     /// For shop: the store (amazon.in, flipkart.com, …) or "compare".
     var store: String?
+    /// For reminder and schedule: when to run, e.g. "in 10 minutes" or "every day at 8:00".
+    var when: String?
+
+    /// Lookups that do not depend on earlier steps or touch the screen, so they can run at the same time.
+    var isIndependent: Bool { skill == .webAnswer || skill == .shop }
 
     var title: String {
         switch skill {
@@ -31,7 +40,13 @@ struct PlanStep: Codable, Equatable {
         case .timer: return "Timer: \(input)"
         case .coding: return "Write code"
         case .chat: return "Answer"
-        case .computer: return input.count > 70 ? String(input.prefix(67)) + "…" : input
+        case .computer:
+            let line = input.split(separator: "\n").first.map(String.init) ?? input
+            return line.count > 70 ? String(line.prefix(67)) + "…" : line
+        case .remember: return "Remember: \(input.prefix(60))"
+        case .reminder: return "Reminder \(when ?? ""): \(input.prefix(50))"
+        case .schedule: return "Schedule \(when ?? ""): \(input.prefix(50))"
+        case .system: return "Mac: \(input)"
         }
     }
 
@@ -47,6 +62,10 @@ struct PlanStep: Codable, Equatable {
         case .coding: return "chevron.left.forwardslash.chevron.right"
         case .chat: return "text.bubble"
         case .computer: return "cursorarrow.motionlines"
+        case .remember: return "brain"
+        case .reminder: return "bell"
+        case .schedule: return "calendar.badge.clock"
+        case .system: return "gearshape"
         }
     }
 }
@@ -76,6 +95,9 @@ enum TaskPlanner {
         let mode = detectMode(text)
         let parts = split(text)
         let ruled = parts.map(classify)
+        if let skill = UserSkills.matching(text).first, ruled.allSatisfy({ $0 == nil || [.computer, .chat, .webAnswer, .google].contains($0!.skill) }) {
+            return [PlanStep(skill: .computer, input: text + "\nFollow these steps from the user's skill “\(skill.name)”:\n" + String(skill.body.prefix(3_000)))]
+        }
 
         // Quick mode: rules cover it → done. Otherwise single fallback, no model call needed for simple tasks.
         if mode == .quick {
@@ -110,6 +132,7 @@ enum TaskPlanner {
                             "skill": ["type": "string", "enum": PlanStep.Skill.allCases.map(\.rawValue)],
                             "input": ["type": "string"],
                             "store": ["type": "string"],
+                            "when": ["type": "string"],
                         ],
                         "required": ["skill", "input"],
                     ],
@@ -128,7 +151,11 @@ enum TaskPlanner {
             timer: input like "5 minute".
             coding: write, fix or explain code, generate scripts, create HTML/CSS/JS. Can handle 3D code (Three.js, SceneKit), designs, and projects. input = the full request.
             chat: answer from knowledge, write something, summarize, translate, explain. input = the request.
-            computer: anything that needs clicking, typing, reading apps or websites, using any Mac app (Blender, Figma, Notes, etc.). input = a clear instruction.
+            computer: anything that needs clicking, typing, reading apps or websites, using any Mac app (Blender, Figma, Notes, etc.), reading or writing files, or running terminal commands. input = a clear instruction.
+            remember: save a fact the user wants kept. input = the fact.
+            reminder: notify the user later. input = what to remind, when = "in 10 minutes", "at 18:30", "tomorrow at 9am".
+            schedule: run a request later or repeatedly. input = the request, when = "every day at 8:00", "every 2 hours", "in 30 minutes".
+            system: Mac controls. input = "volume 40", "mute", "unmute", "dark", "light", "battery" or "lock".
             PLANNING RULES:
             - Break complex tasks into 3-8 clear steps.
             - For research tasks: search first, read results, then summarize.
@@ -145,7 +172,8 @@ enum TaskPlanner {
         return plan.steps.prefix(10).compactMap { step in
             let input = step.input.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !input.isEmpty, input.utf8.count <= 2_000 else { return nil }
-            var cleaned = PlanStep(skill: step.skill, input: input, store: step.store)
+            var cleaned = PlanStep(skill: step.skill, input: input, store: step.store, when: step.when)
+            if [.reminder, .schedule].contains(cleaned.skill), cleaned.when.flatMap({ Schedules.parse($0) }) == nil { cleaned.skill = .computer }
             if cleaned.skill == .shop {
                 cleaned.store = cleaned.store.flatMap { ["amazon.in", "amazon.com", "amazon.co.uk", "flipkart.com", "compare"].contains($0) ? $0 : nil }
                     ?? storeName(request.lowercased()) ?? defaultAmazon
@@ -186,6 +214,50 @@ enum TaskPlanner {
         text = text.replacingOccurrences(of: #"(?i)\s*(?:please|for me)\s*[.!?]*$"#, with: "", options: .regularExpression)
         let lower = text.lowercased()
         guard !text.isEmpty else { return nil }
+
+        // Memory, reminders, schedules and Mac controls
+        if let match = text.firstMatch(of: #/(?i)^remember\s+(?:that\s+)?(.{3,})$/#) {
+            return PlanStep(skill: .remember, input: String(match.1))
+        }
+        let when = #"(in\s+\d+(?:\.\d+)?\s*(?:sec|second|min|minute|hour|hr|day|week)s?|at\s+\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?|tomorrow(?:\s+(?:at\s+)?\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)?|(?:every\s*day|daily)\s+(?:at\s+)?\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?|every\s+(?:\d+\s*)?(?:min|minute|hour|hr|day|week)s?|hourly)"#
+        if let match = text.firstMatch(of: try! Regex("(?i)^remind me\\s+(?:to\\s+|about\\s+)?(.+?)\\s+" + when + "$")),
+           let what = match.output[1].substring, let time = match.output[2].substring {
+            return PlanStep(skill: .reminder, input: String(what), when: String(time))
+        }
+        if let match = text.firstMatch(of: try! Regex("(?i)^remind me\\s+" + when + "\\s+(?:to\\s+|about\\s+)?(.+)$")),
+           let time = match.output[1].substring, let what = match.output[2].substring {
+            return PlanStep(skill: .reminder, input: String(what), when: String(time))
+        }
+        if let match = text.firstMatch(of: try! Regex("(?i)^" + when + ",?\\s+(.{4,})$")),
+           let time = match.output[1].substring, let what = match.output[2].substring, time.lowercased().hasPrefix("every") || time.lowercased().hasPrefix("daily") || time.lowercased() == "hourly" {
+            return PlanStep(skill: .schedule, input: String(what), when: String(time))
+        }
+        if let match = text.firstMatch(of: try! Regex("(?i)^(.{4,}?)\\s+(every\\s+(?:\\d+\\s*)?(?:min|minute|hour|hr|day|week)s?|(?:every\\s*day|daily)\\s+(?:at\\s+)?\\d{1,2}(?:[:.]\\d{2})?\\s*(?:am|pm)?|hourly)$")),
+           let what = match.output[1].substring, let time = match.output[2].substring {
+            return PlanStep(skill: .schedule, input: String(what), when: String(time))
+        }
+        if let match = lower.firstMatch(of: #/^(?:set\s+(?:the\s+)?)?volume\s+(?:to\s+)?(\d{1,3})\s*%?$/#) {
+            return PlanStep(skill: .system, input: "volume \(match.1)")
+        }
+        if lower.range(of: #"^(mute|unmute)(\s+(the\s+)?(mac|sound|volume|audio))?$"#, options: .regularExpression) != nil {
+            return PlanStep(skill: .system, input: lower.hasPrefix("un") ? "unmute" : "mute")
+        }
+        if lower.range(of: #"^(turn on|enable|switch to|use)\s+dark\s+mode$|^dark mode( on)?$"#, options: .regularExpression) != nil {
+            return PlanStep(skill: .system, input: "dark")
+        }
+        if lower.range(of: #"^(turn off dark mode|(turn on|enable|switch to|use)\s+light\s+mode|light mode( on)?)$"#, options: .regularExpression) != nil {
+            return PlanStep(skill: .system, input: "light")
+        }
+        if lower.range(of: #"^(what'?s|what is|show|check)?\s*(my\s+|the\s+)?battery(\s+(level|status|percentage))?\??$"#, options: .regularExpression) != nil {
+            return PlanStep(skill: .system, input: "battery")
+        }
+        if lower.range(of: #"^(what('?s| is)\s+the\s+(time|date|day)|what\s+time\s+is\s+it|what\s+day\s+is\s+(it|today)|(what('?s| is)\s+)?today'?s\s+date|current\s+(time|date))\b"#, options: .regularExpression) != nil,
+           lower.range(of: #"\b(in|at)\s+[a-z]+\s*(\?|$)|\bnews\b"#, options: .regularExpression) == nil {
+            return PlanStep(skill: .system, input: "now")
+        }
+        if lower.range(of: #"^lock\s+(the\s+|my\s+)?(screen|mac)$"#, options: .regularExpression) != nil {
+            return PlanStep(skill: .system, input: "lock")
+        }
 
         // YouTube, including Tamil-English such as "youtube la believer song podu"
         if let match = text.firstMatch(of: #/(?i)^(?:you\s*tube\s+(?:la|le|il|lla)\s+)?(.+?)\s+(?:song\s+|video\s+|paatu\s+|paattu\s+)?(?:podu|poadu|play pannu|paadu|kelu)$/#) {
@@ -315,6 +387,7 @@ enum TaskPlanner {
                             "skill": ["type": "string", "enum": PlanStep.Skill.allCases.map(\.rawValue)],
                             "input": ["type": "string"],
                             "store": ["type": "string"],
+                            "when": ["type": "string"],
                         ],
                         "required": ["skill", "input"],
                     ],
@@ -333,7 +406,11 @@ enum TaskPlanner {
             timer: input like "5 minute".
             coding: write, fix or explain code. input = the full coding request.
             chat: answer from knowledge or write something (poems, emails, explanations, maths, advice) with no action. input = the request.
-            computer: anything that needs clicking, typing or reading apps or websites. input = a clear, complete instruction.
+            computer: anything that needs clicking, typing or reading apps or websites, files or terminal commands. input = a clear, complete instruction.
+            remember: save a fact the user wants kept. input = the fact.
+            reminder: notify the user later. input = what to remind, when = "in 10 minutes", "at 18:30", "tomorrow at 9am".
+            schedule: run a request later or repeatedly. input = the request, when = "every day at 8:00", "every 2 hours", "in 30 minutes".
+            system: Mac controls. input = "volume 40", "mute", "unmute", "dark", "light", "battery" or "lock".
             Keep the user's order. One step per separate task. Copy names and numbers exactly. Never include passwords or codes.
             Example: "play believer and tell me the price of airpods pro on amazon" →
             {"steps":[{"skill":"youtube","input":"believer"},{"skill":"shop","input":"airpods pro","store":"\(defaultAmazon)"}]}
@@ -345,7 +422,8 @@ enum TaskPlanner {
         return plan.steps.prefix(6).compactMap { step in
             let input = step.input.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !input.isEmpty, input.utf8.count <= 2_000 else { return nil }
-            var cleaned = PlanStep(skill: step.skill, input: input, store: step.store)
+            var cleaned = PlanStep(skill: step.skill, input: input, store: step.store, when: step.when)
+            if [.reminder, .schedule].contains(cleaned.skill), cleaned.when.flatMap({ Schedules.parse($0) }) == nil { cleaned.skill = .computer }
             if cleaned.skill == .shop {
                 cleaned.store = cleaned.store.flatMap { ["amazon.in", "amazon.com", "amazon.co.uk", "flipkart.com", "compare"].contains($0) ? $0 : nil }
                     ?? storeName(request.lowercased()) ?? defaultAmazon

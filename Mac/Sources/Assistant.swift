@@ -69,6 +69,10 @@ final class Assistant: ObservableObject {
     @Published var codingModel = UserDefaults.standard.string(forKey: "codingModel") ?? "" {
         didSet { UserDefaults.standard.set(codingModel, forKey: "codingModel") }
     }
+    /// Model used when another model declines an ordinary request. Empty means "pick an installed open model".
+    @Published var retryModel = UserDefaults.standard.string(forKey: "retryModel") ?? "" {
+        didSet { UserDefaults.standard.set(retryModel, forKey: "retryModel") }
+    }
     /// Off by default: Local mode never suggests sending a request to Claude unless the user turns this on.
     @Published var suggestClaude = UserDefaults.standard.bool(forKey: "suggestClaude") {
         didSet {
@@ -78,22 +82,27 @@ final class Assistant: ObservableObject {
     }
 
     static let agentPreference = ["qwen3:4b-instruct", "qwen3:4b-instruct-2507-q4_K_M", "qwen2.5:3b", "llama3.2:3b", "phi4-mini",
-                                  "gemma3:4b", "qwen3:4b", "qwen2.5:7b", "qwen3:1.7b", "qwen2.5:1.5b"]
+                                  "gemma3:4b", "qwen3:4b", "qwen2.5:7b", "dolphin3:8b", "dolphin-phi:2.7b", "qwen3:1.7b", "qwen2.5:1.5b"]
     static let codingPreference = ["qwen2.5-coder:7b", "qwen2.5-coder:3b", "qwen2.5-coder:1.5b", "qwen3:4b-instruct",
                                    "qwen2.5:3b", "deepseek-coder:1.3b", "qwen2.5:1.5b"]
 
     /// The models a local request will use, given what is installed.
     func resolvedModels() -> TaskRunner.Models {
         let installed = Set(models.installedNames)
-        let configured = route == .primary ? primary : ModelConfig.current.secondary
         func best(_ chosen: String, _ preference: [String], fallback: String) -> String {
             if !chosen.isEmpty, chosen == AppleModel.id || installed.contains(chosen) { return chosen }
             return preference.first(where: installed.contains) ?? fallback
         }
-        let agent = best(localAgentModel, Self.agentPreference, fallback: configured)
+        let agent = best(localAgentModel, Self.agentPreference, fallback: primary)
+        // Auto answers with the strongest installed model; Primary and Secondary use the chosen model.
+        let configured = route == .primary ? primary : route == .secondary ? ModelConfig.current.secondary : agent
         // A chat model that was never downloaded should not stop the agent: answer with the planning model instead.
         let chat = configured == AppleModel.id || installed.isEmpty || installed.contains(configured) ? configured : agent
-        return TaskRunner.Models(chat: chat, agent: agent, coding: best(codingModel, Self.codingPreference, fallback: agent))
+        let openModels = ["dolphin3:8b", "dolphin-phi:2.7b", "dolphin-mistral:7b", "dolphin-llama3:8b"]
+        let retry = installed.contains(retryModel) ? retryModel
+            : openModels.first(where: installed.contains)
+            ?? installed.sorted().first { $0.contains("dolphin") || $0.contains("abliterated") || $0.contains("uncensored") }
+        return TaskRunner.Models(chat: chat, agent: agent, coding: best(codingModel, Self.codingPreference, fallback: agent), retry: retry)
     }
     private var agentSession: String? {
         get { UserDefaults.standard.string(forKey: "agentSession") }
@@ -125,11 +134,11 @@ final class Assistant: ObservableObject {
         petStyle = PetStyle(rawValue: defaults.string(forKey: "petStyle") ?? "") ?? .ember
         memory = String((defaults.string(forKey: "localMemory") ?? "").prefix(500))
         if let value = defaults.object(forKey: "temperature") as? Double { temperature = value }
-        if let value = defaults.string(forKey: "primary"),
-           (ModelConfig.current.localChoices.contains(value) || value == AppleModel.id) { primary = value }
+        if let value = defaults.string(forKey: "primary"), !value.isEmpty { primary = value }
         if let value = defaults.string(forKey: "speechLocale") { speechLocale = value }
         usesClaude = defaults.bool(forKey: "usesClaudeAgent")
         agentModel = AgentModel(rawValue: defaults.string(forKey: "agentModel") ?? "") ?? .sonnet
+        startScheduler()
         if FileManager.default.fileExists(atPath: history.path) {
             do {
                 messages = try JSONDecoder().decode([Message].self, from: Data(contentsOf: history))
@@ -185,8 +194,9 @@ final class Assistant: ObservableObject {
             if usesClaude {
                 try await agent.run(prompt: prompt, session: nil, model: agentModel, handlers: handlers)
             } else {
-                let model = route == .primary ? primary : ModelConfig.current.secondary
-                if model != AppleModel.id { try await runtime.ensureRunning() }
+                if primary != AppleModel.id { try await runtime.ensureRunning() }
+                if models.installedNames.isEmpty { await models.refresh() }
+                let model = resolvedModels().agent
                 try await LocalAgent.run(prompt: prompt, model: model, context: memory, handlers: handlers)
             }
         } catch {
@@ -242,9 +252,10 @@ final class Assistant: ObservableObject {
         // Secrets never reach a model, Claude, or saved history. The local runner explains why it skipped them.
         let hadSecret = Credentials.containsSecret(request)
         let prompt = Credentials.redact(request)
-        let localModel = route == .primary ? primary : ModelConfig.current.secondary
+        let localModel = resolvedModels().chat
         let recent = cloud ? [] : contextHistory(budget: 1200, includeActions: false)
-        let context = ([memory] + recent.map { "\($0.role): \($0.content)" }).joined(separator: "\n")
+        let longTerm = cloud ? "" : LongMemory.digest()
+        let context = ([memory, longTerm].filter { !$0.isEmpty } + recent.map { "\($0.role): \($0.content)" }).joined(separator: "\n")
         wake.suspendInput()
         stopDictation()
         voice.stopSpeaking()
@@ -426,7 +437,12 @@ final class Assistant: ObservableObject {
         switch selected {
         case .groq: model = config.groq
         case .openRouter: model = config.openRouter
-        default: model = (image != nil && primary == AppleModel.id && AppleModel.imagesSupported) ? AppleModel.id : config.vision
+        default:
+            let installed = models.installedNames
+            let seeing = ([config.vision, "qwen2.5vl:3b", "qwen2.5vl:7b", "gemma3:4b", "gemma3:4b-it-qat", "llava:7b"].first(where: installed.contains))
+                ?? installed.first { ["qwen2.5vl", "llava", "moondream", "minicpm-v", "llama3.2-vision"].contains(where: $0.hasPrefix) }
+            if image != nil && (primary == AppleModel.id || seeing == nil) && AppleModel.imagesSupported { model = AppleModel.id }
+            else { model = seeing ?? config.vision }
         }
         let recent = image == nil ? contextHistory(budget: max(0, 4_800 - prompt.utf8.count)) : []
         wake.suspendInput()
@@ -497,6 +513,28 @@ final class Assistant: ObservableObject {
         stopForegroundActivity()
     }
 
+    private var scheduler: Timer?
+
+    /// Checks scheduled jobs every 15 seconds. Reminders notify at once; requests run when NOVA is free.
+    private func startScheduler() {
+        scheduler = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.runDueJobs() }
+        }
+    }
+
+    private func runDueJobs() {
+        for job in Schedules.takeDue() {
+            switch job.kind {
+            case .remind:
+                Task.detached { NovaTools.notifyNow("NOVA reminder", job.text) }
+                messages.append(Message(role: "assistant", content: "⏰ Reminder: \(job.text)"))
+                save()
+            case .task:
+                Task { _ = await self.runQueued(job.text) }
+            }
+        }
+    }
+
     /// Runs one request through the same path as Send and waits for it to finish. Used by the task queue.
     func runQueued(_ prompt: String) async -> (ok: Bool, text: String) {
         while busy || listening || transcribing {
@@ -524,6 +562,7 @@ final class Assistant: ObservableObject {
     }
 
     func shutdown() {
+        MCPHub.stopAll()
         wake.stop()
         stopForegroundActivity()
         runtime.shutdown()
