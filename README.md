@@ -14,7 +14,7 @@
 [![Privacy](https://img.shields.io/badge/Privacy-Local--first-red.svg)](#-security-privacy--approval-model)
 [![Version](https://img.shields.io/badge/Version-0.2.0-yellow.svg)](#)
 
-<img src="docs/images/pets.png" width="620" alt="Ember the sunset cat and Pip the cloud dragon">
+<img src="docs/images/pets.png" width="560" alt="Ember the sunset cat and Pip the cloud dragon">
 
 **Mac:** working beta · **iPhone:** beta · [Full status](docs/STATUS.md) · [Android and Windows](https://github.com/Gokulakrishnan610/MyPet-Cross)
 
@@ -68,6 +68,9 @@ NOVA is built on three pillars:
 - **Human in control.** Anything that sends, deletes, buys, runs a command or changes a file shows an Allow/Deny dialog first. NOVA never sees your passwords: a secure macOS popup lets you type them, and NOVA fills the field without reading the value.
 
 The iPhone app runs on its own with Apple's on-device model, and doubles as a remote for the Mac over an end-to-end encrypted, certificate-pinned local link called **NovaLink**.
+
+<p align="center"><img src="docs/images/mac-chat.png" width="420" alt="NOVA planning one request into three steps: Chennai metro news, AirPods Pro price on Amazon, and a reminder"><br>
+<sub>One request, three steps: news headlines, an Amazon price check and a reminder that syncs to the iPhone.</sub></p>
 
 > **Version:** 0.2.0 · **Codebase:** about 12,400 lines of Swift for the Mac and shared code, about 1,900 for iPhone, plus a 320-line Playwright worker.
 
@@ -530,8 +533,12 @@ sequenceDiagram
 
 <table>
   <tr>
-    <td align="center" width="50%"><img src="docs/images/mac-settings-models.png" alt="Models settings"><br><sub><b>Models:</b> server, runtime, suggestions</sub></td>
-    <td align="center" width="50%"><img src="docs/images/mac-settings-agent.png" alt="Agent settings"><br><sub><b>Agent:</b> models and permissions</sub></td>
+    <td align="center" width="50%"><img src="docs/images/mac-settings-everyday.png" alt="Everyday settings"><br><sub><b>Everyday:</b> briefing, weather city, news topics, reminders sync</sub></td>
+    <td align="center" width="50%"><img src="docs/images/mac-settings-agent.png" alt="Agent settings"><br><sub><b>Agent:</b> planning, coding and retry models, schedules, MCP</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/mac-settings-models.png" alt="Models settings"><br><sub><b>Models:</b> this Mac's GPU budget and suggestions that fit</sub></td>
+    <td align="center"><img src="docs/images/mac-setup.png" alt="First-run setup"><br><sub><b>First-run setup:</b> recommended models, permissions, a test</sub></td>
   </tr>
   <tr>
     <td align="center"><img src="docs/images/mac-settings-pet.png" alt="Pet settings"><br><sub><b>Pet:</b> Ember or Pip, plus local memory</sub></td>
@@ -539,7 +546,10 @@ sequenceDiagram
   </tr>
 </table>
 
-<sub>Screenshots are rendered from the app's own views with an empty demo profile. They predate the Everyday page.</sub>
+<p align="center"><img src="docs/images/pet-moods.png" width="640" alt="Pet moods: happy, celebrating, working, worried and dozing"><br>
+<sub><b>Pet moods:</b> happy on hover, celebrating a finished task, typing while working, worried after an error, dozing when idle.</sub></p>
+
+<sub>Screenshots are rendered from the app's own views with a demo profile (demo chat, demo city and project folder). No personal data.</sub>
 
 ---
 

@@ -222,7 +222,7 @@ struct Pet: View {
 
     private func drawWorry(in context: GraphicsContext, time: Double) {
         let ink = Color(red: 0.16, green: 0.15, blue: 0.26)
-        for (start, end) in [(CGPoint(x: 41, y: 54), CGPoint(x: 53, y: 57)), (CGPoint(x: 87, y: 54), CGPoint(x: 75, y: 57))] {
+        for (start, end) in [(CGPoint(x: 41, y: 57), CGPoint(x: 53, y: 53)), (CGPoint(x: 87, y: 57), CGPoint(x: 75, y: 53))] {
             let brow = Path { p in p.move(to: start); p.addLine(to: end) }
             context.stroke(brow, with: .color(ink), style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
         }

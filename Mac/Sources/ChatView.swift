@@ -185,6 +185,11 @@ struct ChatView: View {
         .buttonStyle(.plain)
     }
 
+    /// Agent answers use **bold** headings and [links](…); show them formatted, keeping line breaks.
+    static func markdown(_ text: String) -> AttributedString {
+        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
+    }
+
     private func bubble(_ message: Message) -> some View {
         let isUser = message.role == "user"
         return HStack(alignment: .top, spacing: 0) {
@@ -195,7 +200,7 @@ struct ChatView: View {
                     if message.steps != nil, assistant.busy, message.id == assistant.messages.last?.id { ThinkingDots(color: mint) }
                     else if message.steps == nil { Text("…").foregroundStyle(.secondary) }
                 } else {
-                    Text(message.content).font(.system(size: 14, design: .rounded)).textSelection(.enabled)
+                    Text(Self.markdown(message.content)).font(.system(size: 14, design: .rounded)).textSelection(.enabled)
                         .frame(maxWidth: .infinity, alignment: .leading).lineSpacing(2)
                 }
                 if let sources = message.webSources, !sources.isEmpty {
