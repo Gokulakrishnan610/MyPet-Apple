@@ -166,13 +166,14 @@ enum UserSkills {
 /// Reminders and requests that run later or repeatedly. The app checks for due jobs every few seconds.
 enum Schedules {
     struct Job: Codable, Identifiable, Equatable {
-        enum Kind: String, Codable { case remind, task }
+        enum Kind: String, Codable { case remind, task, watch }
         var id = String(UUID().uuidString.prefix(8)).lowercased()
         var kind: Kind
         var text: String
         var next: Date
         var every: TimeInterval?
         var label: String
+        var watch: Watchers.Target?
     }
 
     static var file: URL { NovaHome.folder.appending(path: "schedules.json") }
@@ -194,12 +195,12 @@ enum Schedules {
     }
 
     @discardableResult
-    static func add(kind: Job.Kind, text: String, when: String) throws -> Job {
+    static func add(kind: Job.Kind, text: String, when: String, watch: Watchers.Target? = nil) throws -> Job {
         guard let (next, every, label) = parse(when) else {
             throw ToolInput.Failure("Say when, e.g. “in 10 minutes”, “at 18:30”, “tomorrow at 9am”, “every 2 hours” or “every day at 8:00”.")
         }
         guard !Credentials.containsSecret(text) else { throw ToolInput.Failure("Scheduled jobs cannot contain passwords or codes.") }
-        let job = Job(kind: kind, text: String(text.prefix(1_000)), next: next, every: every, label: label)
+        let job = Job(kind: kind, text: String(text.prefix(1_000)), next: next, every: every, label: label, watch: watch)
         lock.lock(); defer { lock.unlock() }
         var jobs = load()
         guard jobs.count < 50 else { throw ToolInput.Failure("There are already 50 scheduled jobs. Remove some first.") }
@@ -216,6 +217,14 @@ enum Schedules {
         jobs.removeAll { $0.id == id || (id.count > 3 && $0.text.localizedCaseInsensitiveContains(id)) }
         save(jobs)
         return jobs.count != before
+    }
+
+    static func update(_ job: Job) {
+        lock.lock(); defer { lock.unlock() }
+        var jobs = load()
+        guard let index = jobs.firstIndex(where: { $0.id == job.id }) else { return }
+        jobs[index].watch = job.watch
+        save(jobs)
     }
 
     /// Returns jobs that are due and moves repeating ones to their next time.
@@ -277,6 +286,18 @@ enum Schedules {
         if let m = text.firstMatch(of: #/^tomorrow\s*(?:at\s+)?(.*)$/#) {
             let time = clock(String(m.1)) ?? DateComponents(hour: 9, minute: 0)
             guard let date = upcoming(time, tomorrow: true) else { return nil }
+            return (date, nil, raw)
+        }
+        let weekdays = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
+        if let m = text.firstMatch(of: #/^(?:on\s+|next\s+)?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)\s*(?:at\s+)?(.*)$/#),
+           let target = weekdays.firstIndex(of: String(m.1)) {
+            let time = clock(String(m.2)) ?? DateComponents(hour: 9, minute: 0)
+            let today = calendar.component(.weekday, from: now) - 1
+            var ahead = (target - today + 7) % 7
+            let base = calendar.startOfDay(for: now)
+            if ahead == 0, let sameDay = calendar.date(bySettingHour: time.hour ?? 9, minute: time.minute ?? 0, second: 0, of: base), sameDay <= now { ahead = 7 }
+            guard let day = calendar.date(byAdding: .day, value: ahead, to: base),
+                  let date = calendar.date(bySettingHour: time.hour ?? 9, minute: time.minute ?? 0, second: 0, of: day) else { return nil }
             return (date, nil, raw)
         }
         if let m = text.firstMatch(of: #/^(?:at|today at)?\s*(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)$/#), let time = clock(String(m.1)),
@@ -342,7 +363,7 @@ enum FileSnapshots {
 extension NovaTools {
     static let powerManual = """
         FILES AND TERMINAL  (writing, editing and commands ask the user first)
-          shell "command"               Run a zsh command in the home folder after approval. Returns output and exit code.
+          shell "command"               Run a zsh command after approval, in the project folder if one is set, else home. Returns output and exit code.
           read_file "path"              Read a text file (up to 20,000 characters). ~ means the home folder.
           write_file "path" "content"   Create or replace a text file after approval.
           edit_file "path" "old" "new"  Replace one exact, unique piece of text in a file after approval.
@@ -358,12 +379,18 @@ extension NovaTools {
           recall ["words"]              Search saved facts and recent request logs.
           forget "words"                Delete saved facts containing these words.
           skill "name"                  Load the steps of a user skill, then follow them.
+        DOCUMENTS AND PROJECT
+          doc_search "path" "question"  Find the passages in a PDF, Word or text file (or a folder of them) that answer a question.
+          project_info                  The current project folder, its files, and its test and build commands.
         TIME
           schedule "request" "when"     Run a request later or repeatedly. when: "in 20 minutes", "at 18:30", "tomorrow at 9am", "every 2 hours", "every day at 8:00".
           remind "text" "when"          Show a reminder notification at that time.
           schedules                     List scheduled jobs.   unschedule "id"   Remove one.
           reminder_add "title" ["when"] Add an item to the Reminders app, optionally with a due time.
           now                           Current date, time and time zone.
+          calendar [today|tomorrow]     The user's Calendar events.
+          calendar_add "title" "when" [minutes]   Add a Calendar event, e.g. "tomorrow at 3pm".
+          weather ["city"]              Today's weather.
         MAC
           system "action" [value]       volume 0-100 | mute | unmute | dark | light | battery | wifi | lock | sleep_display | disk
           say "text"                    Speak text aloud.
@@ -391,7 +418,7 @@ extension NovaTools {
         let task = Process()
         task.executableURL = URL(fileURLWithPath: "/bin/zsh")
         task.arguments = ["-lc", command]
-        task.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
+        task.currentDirectoryURL = ProjectMode.folder ?? FileManager.default.homeDirectoryForCurrentUser
         let pipe = Pipe()
         task.standardOutput = pipe
         task.standardError = pipe
@@ -440,13 +467,22 @@ extension NovaTools {
         }
     }
 
+    /// Runs async work from a tool worker thread and waits for it.
+    static func blocking<T: Sendable>(_ work: @escaping @Sendable () async throws -> T) throws -> T {
+        let done = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var result: Result<T, Error>?
+        Task.detached { do { result = .success(try await work()) } catch { result = .failure(error) }; done.signal() }
+        done.wait()
+        return try result!.get()
+    }
+
     /// The newer tools. Returns nil for names it does not know.
     static func powerTool(_ name: String, _ a: Args) throws -> [String: Any]? {
         switch name {
         case "shell":
             let command = try a.text(0, "command")
             guard !Credentials.containsSecret(command) else { throw ToolInput.Failure("Commands cannot contain passwords or codes.") }
-            guard confirm("NOVA wants to run this command in Terminal (zsh, home folder):\n\n\(String(command.prefix(800)))") else {
+            guard confirm("NOVA wants to run this command in Terminal (zsh, \(ProjectMode.folder?.lastPathComponent ?? "home folder")):\n\n\(String(command.prefix(800)))") else {
                 throw ToolInput.Failure("The user denied this action.")
             }
             let (output, code) = try runCommand(command, timeout: 120)
@@ -455,6 +491,10 @@ extension NovaTools {
 
         case "read_file":
             let url = try filePath(try a.text(0, "path"))
+            if ["pdf", "doc", "docx", "rtf", "odt", "html", "htm"].contains(url.pathExtension.lowercased()) {
+                let text = try DocumentQA.text(of: url)
+                return ["path": url.path, "characters": text.count, "text": String(text.prefix(20_000)), "truncated": text.count > 20_000]
+            }
             guard let data = FileManager.default.contents(atPath: url.path) else { throw ToolInput.Failure("No readable file at \(url.path).") }
             guard data.count < 5_000_000 else { throw ToolInput.Failure("The file is larger than 5 MB.") }
             guard let text = String(data: data, encoding: .utf8) else { throw ToolInput.Failure("That is not a text file. Use view_image for pictures.") }
@@ -562,6 +602,30 @@ extension NovaTools {
             let text = try MCPHub.call(id, arguments: arguments)
             return ["result": String(text.prefix(12_000))]
 
+        case "calendar":
+            let tomorrow = (a.positional.first ?? "").lowercased().hasPrefix("tom")
+            let day = tomorrow ? Calendar.current.date(byAdding: .day, value: 1, to: .now)! : .now
+            let text = try blocking { CalendarStore.describe(try await CalendarStore.events(on: day), day: tomorrow ? "tomorrow" : "today") }
+            return ["events": text]
+        case "calendar_add":
+            let title = try a.text(0, "title")
+            guard let (start, _, _) = Schedules.parse(try a.text(1, "when")) else { throw ToolInput.Failure("Say when, e.g. “tomorrow at 3pm” or “on friday at 10:30”.") }
+            let minutes = a.positional.count > 2 ? Int(a.positional[2]) ?? 60 : 60
+            _ = try blocking { try await CalendarStore.addEvent(title, start: start, minutes: minutes) }
+            return ["added": title, "start": start.formatted(date: .abbreviated, time: .shortened)]
+        case "weather":
+            let city = a.positional.first ?? EverydaySettings.city
+            guard let line = try blocking({ await Weather.today(city: city) }) else { throw ToolInput.Failure("Could not get the weather for \(city).") }
+            return ["weather": line]
+        case "doc_search":
+            let url = try filePath(try a.text(0, "path"))
+            let found = DocumentQA.passages(DocumentQA.files(at: url), question: a.positional.dropFirst().joined(separator: " "), limit: 4)
+            guard !found.isEmpty else { throw ToolInput.Failure("No readable text found at \(url.path).") }
+            return ["passages": found.map { "\($0.source): \($0.text.prefix(1_400))" }]
+        case "project_info":
+            guard ProjectMode.folder != nil else { return ["project": "No project folder is set. The user can choose one in Settings → Agent."] }
+            return ["project": ProjectMode.summary]
+
         case "undo_edit":
             let last = FileSnapshots.load().last
             guard let last else { throw ToolInput.Failure("There is no file change to undo.") }
@@ -589,7 +653,7 @@ extension NovaTools {
             let job = try Schedules.add(kind: name == "remind" ? .remind : .task, text: try a.text(0, "text"), when: try a.text(1, "when"))
             return ["id": job.id, "next": job.next.formatted(date: .abbreviated, time: .shortened), "repeats": job.every != nil]
         case "schedules":
-            return ["jobs": Schedules.load().map { "\($0.id) · \($0.kind == .remind ? "reminder" : "task") · \($0.label) · next \($0.next.formatted(date: .abbreviated, time: .shortened)) · \($0.text.prefix(80))" }]
+            return ["jobs": Schedules.load().map { "\($0.id) · \($0.kind.rawValue) · \($0.label) · next \($0.next.formatted(date: .abbreviated, time: .shortened)) · \($0.text.prefix(80))" }]
         case "unschedule":
             return ["removed": Schedules.remove(try a.text(0, "id"))]
 

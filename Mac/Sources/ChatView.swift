@@ -27,6 +27,7 @@ struct ChatView: View {
         }
         .sheet(item: $assistant.mailDraft) { draft in MailComposer(draft: draft) }
         .sheet(isPresented: $assistant.showQueue) { TaskQueueView(queue: assistant.queue) }
+        .sheet(isPresented: $assistant.showOnboarding) { FirstRunView(assistant: assistant, modelList: assistant.models) }
         .alert("Timer finished", isPresented: $assistant.timerFinished) {
             Button("OK", role: .cancel) {}
         }
@@ -227,9 +228,10 @@ struct ChatView: View {
             }
             if let attachment = assistant.attachment {
                 HStack {
-                    Label(attachment.lastPathComponent, systemImage: "photo").lineLimit(1)
+                    Label(attachment.lastPathComponent,
+                          systemImage: DocumentQA.readable.contains(attachment.pathExtension.lowercased()) ? "doc.text" : "photo").lineLimit(1)
                     Button { assistant.attachment = nil } label: { Image(systemName: "xmark.circle.fill") }
-                        .help("Remove image").accessibilityLabel("Remove image").disabled(assistant.busy)
+                        .help("Remove attachment").accessibilityLabel("Remove attachment").disabled(assistant.busy)
                 }
                 .font(.caption).buttonStyle(.borderless)
             }
@@ -240,7 +242,7 @@ struct ChatView: View {
                     .onSubmit { if !assistant.draft.isEmpty { submit() } }
                     .disabled(assistant.busy).padding(.horizontal, 5).padding(.top, 5)
                 HStack(spacing: 4) {
-                    iconButton("Attach image", icon: "photo", active: assistant.attachment != nil) {
+                    iconButton("Attach an image, PDF or document", icon: "paperclip", active: assistant.attachment != nil) {
                         assistant.pickImage()
                     }
                     .disabled(assistant.busy)
@@ -443,6 +445,7 @@ private struct StepsView: View {
 struct SettingsView: View {
     enum Page: String, CaseIterable {
         case agent = "Agent"
+        case everyday = "Everyday"
         case companion = "Pet"
         case models = "Models"
         case about = "About"
@@ -552,10 +555,11 @@ struct SettingsView: View {
             Text("NOVA plans each request into steps, uses built-in skills for YouTube, shop prices, web answers and apps, and operates other apps step by step. Bigger models plan better; see Models for what fits this Mac.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             scheduledJobs
+            MCPPresetsView()
             HStack {
                 Button("Saved memory") { openNovaFile(LongMemory.file, seed: "# What NOVA remembers\n") }
                 Button("Skills folder") { openSkills() }
-                Button("MCP servers") { openNovaFile(MCPHub.configFile, seed: MCPHub.example) }
+                Button("Edit mcp.json") { openNovaFile(MCPHub.configFile, seed: MCPHub.example) }
             }
             .controlSize(.small)
             Text("NOVA remembers facts you ask it to keep, logs finished requests by day, and follows skills you add as folders with a SKILL.md file. All of it stays on this Mac. MCP servers in mcp.json add tools such as GitHub or Notion; each call asks first unless listed in autoApprove.")
@@ -654,6 +658,7 @@ struct SettingsView: View {
                 Group {
                     switch page {
                     case .agent: agent
+                    case .everyday: EverydaySettingsView(assistant: assistant)
                     case .companion: companion
                     case .models: models
                     case .about: about
@@ -921,7 +926,10 @@ struct SettingsView: View {
             Divider()
             Text("Keyboard shortcuts").font(.headline)
             LabeledContent("Open NOVA") { Text("⌥ Space").monospaced() }
+            LabeledContent("Explain the front window") { Text("⌥ ⇧ Space").monospaced() }
             LabeledContent("Send message") { Text("⌘ Return").monospaced() }
+            LabeledContent("Ask about selected text or a file") { Text("Services → Ask NOVA").font(.caption) }
+            Button("Run first-time setup again") { assistant.showSettings = false; assistant.showOnboarding = true }
         }
     }
 

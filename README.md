@@ -61,6 +61,7 @@ Nothing needs a cloud account. Claude, Groq and OpenRouter are optional and off 
 | **Your own server** | Point NOVA at another Ollama server, for example one your team hosts |
 | **Agent** | Quick or extended planning, built-in skills (YouTube, prices, web, coding), ad-blocked Chromium `browse` tool, or step-by-step app control. Local by default, Claude Code optional |
 | **Several agents** | Runs independent lookups side by side, reviews multi-step results and learns short lessons, connects to MCP servers, and retries a declined reply with another installed model |
+| **Everyday helpers** | Morning briefing, Calendar and Reminders (synced to iPhone), price and page alerts, clipboard actions, screen help (⌥⇧Space), PDF and Word questions, project mode, Downloads clean-up, weekly summary, resume, and Services → Ask NOVA |
 | **Files, memory and schedules** | Reads and edits files and runs Terminal commands after you approve, remembers what you ask it to, follows your own skills, sets reminders and repeating tasks, and controls volume, appearance and more |
 | **Credential popup** | When a password or code is needed, a native macOS dialog lets you type it — NOVA fills it without ever seeing or saving it |
 | **Task queue** | Runs prompts one after another with optional “done when” checks, retries, and repeat rounds until stopped |
@@ -68,7 +69,7 @@ Nothing needs a cloud account. Claude, Groq and OpenRouter are optional and off 
 | **Automation Studio** | Small reviewed workflows: JSON and Swift checks, accessibility button actions, browser checks |
 | **Voice** | Local Whisper dictation in English or Tamil, spoken replies, “Hey Nova” |
 | **Quick actions** | Open apps and sites, searches, timers, email drafts. `⌥ Space` opens NOVA |
-| **Desktop pet** | Draggable, animated, types on a laptop while working, honours Reduce Motion |
+| **Desktop pet** | Draggable, animated, types on a laptop while working, celebrates, worries and dozes, honours Reduce Motion |
 | **Phone link** | QR pairing, chat and search jobs, live screen view, optional remote agent control |
 
 ### iPhone

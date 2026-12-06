@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import SwiftUI
 
 @main
@@ -65,6 +66,9 @@ final class NovaApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         assistant.startWakeListener()
         AgentCursor.shared.start()
         hotkey.register { [weak self] in self?.openChat() }
+        hotkey.register(id: 2, modifiers: UInt32(optionKey | shiftKey)) { [weak self] in self?.explainScreen() }
+        NSApp.servicesProvider = self
+        NSUpdateDynamicServices()
         if assistant.petVisible { setPetVisible(true) }
     }
 
@@ -140,6 +144,29 @@ final class NovaApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         NSApp.activate(ignoringOtherApps: true)
         chat?.makeKeyAndOrderFront(nil)
+    }
+
+    /// ⌥⇧Space: reads the window that was in front and explains it, without NOVA covering it first.
+    private func explainScreen() {
+        assistant.ask("What's on my screen?", run: false)
+        assistant.requestSend()
+    }
+
+    /// Services menu → "Ask NOVA": selected text, or files, from any app.
+    @objc func askNova(_ pasteboard: NSPasteboard, userData: String?, error: AutoreleasingUnsafeMutablePointer<NSString?>) {
+        if let files = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], let file = files.first {
+            openChat()
+            if DocumentQA.readable.contains(file.pathExtension.lowercased()) || ["png", "jpg", "jpeg", "heic", "webp"].contains(file.pathExtension.lowercased()) {
+                assistant.attachment = file
+                assistant.draft = ""
+            } else {
+                assistant.draft = "Tell me about \(file.path)"
+            }
+            return
+        }
+        guard let text = pasteboard.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
+        openChat()
+        assistant.draft = "About this:\n\"\"\"\n\(text.prefix(6_000))\n\"\"\"\n"
     }
 
     @objc private func clearCompanionSnapshot(_ notification: Notification) {

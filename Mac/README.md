@@ -139,6 +139,28 @@ Built-in skills handle common tasks without clicking: YouTube playback in Chrome
 
 **Suggested for this Mac.** *Settings → Models* shows this Mac's chip, GPU cores, GPU memory budget and free disk, then suggests models by job (agent, coding, vision, reasoning, Tamil), each marked *Runs well*, *Tight fit* or *Too large*, with Download (or *Download anyway* for models that will run slowly). Suggestions scale from 8 GB to 64+ GB Macs, and bigger Macs also get a longer context window. The Primary model picker lists every downloaded model, and screenshots and image questions use whichever image model is installed.
 
+## Everyday helpers
+
+*Settings → Everyday* holds the options for all of these.
+
+| Say or do | What happens |
+|---|---|
+| "Morning briefing" (or a daily time in Settings) | Weather for your city, today's calendar and reminders, NOVA's jobs for the day, headlines on your topics, and optionally the top of Gmail |
+| "What's on my calendar tomorrow?" · "Add a meeting called design review on Friday at 3pm" | Reads and adds Calendar events |
+| "Remind me to call amma at 6:30 pm" | Adds it to Apple Reminders, which alerts on this Mac and, through iCloud, on your iPhone. Reminders made on the iPhone show in the briefing |
+| "Tell me when AirPods Pro drop below 20k on Flipkart" · "Tell me when example.com changes" | Checks every few hours and notifies once the price is below the target or the page changes |
+| Copy text, then "translate this to Tamil", "summarise this", "fix this code", "explain this", "reply to this" | Works on the clipboard and copies translations and fixes back. Recent copied text is kept in memory only |
+| ⌥⇧Space, or "what's on my screen?" / "explain this error" | Reads the window you were looking at and explains it |
+| Attach a PDF, Word or text file (paperclip), or "summarise ~/Documents/report.pdf" | Answers from the most relevant passages and names the file |
+| Choose a project folder, then "run the tests" or "fix the failing test" | Commands run in that folder; NOVA detects the test and build commands |
+| "Clean up my downloads" · "Undo the clean-up" | Sorts files older than 14 days (adjustable) into "Sorted by NOVA" by type after one approval. Nothing is deleted |
+| "Weekly summary" | What NOVA did over seven days, by day and by kind |
+| "Save that as a skill" | Keeps the last request as a skill. NOVA offers this after you ask for something similar three times |
+| "Resume" | Continues a multi-step task that stopped when NOVA quit, from the last finished step |
+| Select text or a file in any app → Services → **Ask NOVA** | Opens NOVA with it ready to ask about |
+
+Short questions use a small installed model for speed; plans use the larger one. The desktop pet celebrates finished tasks, looks worried after an error, and dozes when NOVA has been idle for five minutes. On first launch a short setup recommends models for this Mac, asks for permissions, and runs a test.
+
 **Several agents on one request.** Independent lookups in a plan (web answers and store prices) run side by side as separate sub-agents: two at once on 16 GB Macs, four on 32 GB and up, one after another on 8 GB. After a multi-step request a reviewer checks the result against what you asked. If a part was missed it runs one more step, and it keeps a short lesson in `memory/lessons.md` that later requests can use.
 
 **News.** "Latest news about …" reads recent dated headlines from Google News and answers with sources, instead of guessing from general search results.

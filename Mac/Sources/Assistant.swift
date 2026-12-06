@@ -39,6 +39,11 @@ final class Assistant: ObservableObject {
     @Published var petStyle = PetStyle.ember {
         didSet { UserDefaults.standard.set(petStyle.rawValue, forKey: "petStyle") }
     }
+    /// Pet reactions: a short celebration after a finished task, a worried look after an error.
+    @Published private(set) var celebrated: Date?
+    @Published private(set) var worried: Date?
+    @Published private(set) var lastActive = Date()
+    @Published var showOnboarding = !UserDefaults.standard.bool(forKey: "onboarded")
     @Published var memory = "" {
         didSet { UserDefaults.standard.set(memory, forKey: "localMemory") }
     }
@@ -102,7 +107,9 @@ final class Assistant: ObservableObject {
         let retry = installed.contains(retryModel) ? retryModel
             : openModels.first(where: installed.contains)
             ?? installed.sorted().first { $0.contains("dolphin") || $0.contains("abliterated") || $0.contains("uncensored") }
-        return TaskRunner.Models(chat: chat, agent: agent, coding: best(codingModel, Self.codingPreference, fallback: agent), retry: retry)
+        let fast = EverydaySettings.fastModel && route == .auto && localAgentModel.isEmpty
+            ? ["qwen2.5:3b", "llama3.2:3b", "qwen2.5:1.5b", "gemma3:1b-it-qat"].first(where: { installed.contains($0) && $0 != agent }) : nil
+        return TaskRunner.Models(chat: chat, agent: agent, coding: best(codingModel, Self.codingPreference, fallback: agent), retry: retry, fast: fast)
     }
     private var agentSession: String? {
         get { UserDefaults.standard.string(forKey: "agentSession") }
@@ -139,6 +146,11 @@ final class Assistant: ObservableObject {
         usesClaude = defaults.bool(forKey: "usesClaudeAgent")
         agentModel = AgentModel(rawValue: defaults.string(forKey: "agentModel") ?? "") ?? .sonnet
         startScheduler()
+        ClipboardHistory.shared.start()
+        if let unfinished = RunState.load() {
+            let done = unfinished.finished.count
+            messages.append(Message(role: "assistant", content: "Your last task stopped after \(done) of \(unfinished.steps.count) steps: “\(unfinished.prompt.prefix(120))”. Say “resume” to finish it."))
+        }
         if FileManager.default.fileExists(atPath: history.path) {
             do {
                 messages = try JSONDecoder().decode([Message].self, from: Data(contentsOf: history))
@@ -324,10 +336,12 @@ final class Assistant: ObservableObject {
                     }
                 }
                 activity = "Ready"
+                celebrated = .now
                 speakReplyIfNeeded()
             } catch is CancellationError {
                 activity = "Stopped"
             } catch {
+                worried = .now
                 activity = "Agent stopped"
                 if Task.isCancelled || FileManager.default.fileExists(atPath: NovaTools.stopFile.path) {
                     activity = "Stopped"
@@ -353,13 +367,17 @@ final class Assistant: ObservableObject {
             save()
             generation = nil
             busy = false
+            lastActive = .now
         }
     }
 
+    /// Images go to the image model; PDFs, Word and text files are answered from their text.
     func pickImage() {
         guard !busy else { return }
         let picker = NSOpenPanel()
-        picker.allowedContentTypes = [.png, .jpeg, .heic, .webP]
+        picker.allowedContentTypes = [.png, .jpeg, .heic, .webP, .pdf, .plainText, .rtf, .html, .json, .sourceCode,
+                                      UTType(filenameExtension: "md") ?? .plainText, UTType(filenameExtension: "docx") ?? .data,
+                                      UTType(filenameExtension: "doc") ?? .data]
         picker.canChooseDirectories = false
         picker.allowsMultipleSelection = false
         if picker.runModal() == .OK { attachment = picker.url }
@@ -412,8 +430,11 @@ final class Assistant: ObservableObject {
     }
 
     func requestSend() {
+        let isDocument = attachment.map { DocumentQA.readable.contains($0.pathExtension.lowercased()) } ?? false
+        if isDocument, draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { draft = "Summarise the key points." }
         guard !busy, !listening, !transcribing, !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        if attachment != nil { visionConsent = true }
+        if isDocument { send() }
+        else if attachment != nil { visionConsent = true }
         else if route.cloud && !usesClaude { cloudConsent = true }
         else { send() }
     }
@@ -426,6 +447,12 @@ final class Assistant: ObservableObject {
             return
         }
         notePetWorkStarted()
+        if let document = attachment, DocumentQA.readable.contains(document.pathExtension.lowercased()) {
+            attachment = nil
+            draft = ""
+            askDocument(prompt, file: document)
+            return
+        }
         if attachment == nil && (usesClaude || !route.cloud) {
             runAgent(prompt)
             return
@@ -513,6 +540,47 @@ final class Assistant: ObservableObject {
         stopForegroundActivity()
     }
 
+    private func askDocument(_ question: String, file: URL) {
+        busy = true
+        error = nil
+        activity = "Reading \(file.lastPathComponent)…"
+        messages.append(Message(role: "user", content: question + "\n[\(file.lastPathComponent)]"))
+        messages.append(Message(role: "assistant", content: ""))
+        let index = messages.count - 1
+        let model = resolvedModels().chat
+        generation = Task {
+            do {
+                if model != AppleModel.id { try await runtime.ensureRunning() }
+                messages[index].content = try await DocumentQA.answer(question, about: file, model: model)
+                messages[index].isPrivateResult = true
+                celebrated = .now
+                activity = "Ready"
+                speakReplyIfNeeded()
+            } catch {
+                worried = .now
+                messages[index].content = "Couldn’t read that: \(error.localizedDescription)"
+                activity = "Ready"
+            }
+            save()
+            generation = nil
+            busy = false
+            lastActive = .now
+        }
+    }
+
+    /// Asks NOVA about selected text from another app (Services menu) or what is on screen (hotkey).
+    func ask(_ text: String, run: Bool) {
+        guard !busy else { return }
+        draft = text
+        onWake?()
+        if run { requestSend() }
+    }
+
+    func finishOnboarding() {
+        UserDefaults.standard.set(true, forKey: "onboarded")
+        showOnboarding = false
+    }
+
     private var scheduler: Timer?
 
     /// Checks scheduled jobs every 15 seconds. Reminders notify at once; requests run when NOVA is free.
@@ -529,8 +597,30 @@ final class Assistant: ObservableObject {
                 Task.detached { NovaTools.notifyNow("NOVA reminder", job.text) }
                 messages.append(Message(role: "assistant", content: "⏰ Reminder: \(job.text)"))
                 save()
+            case .task where job.text == Briefing.jobText:
+                Task {
+                    let text = await Briefing.make(chatModel: nil)
+                    messages.append(Message(role: "assistant", content: text, isPrivateResult: true))
+                    save()
+                    Task.detached { NovaTools.notifyNow("NOVA briefing", "Your morning briefing is ready.") }
+                    onWake?()
+                }
             case .task:
                 Task { _ = await self.runQueued(job.text) }
+            case .watch:
+                guard let target = job.watch else { continue }
+                Task {
+                    let (alert, value) = await Watchers.check(target)
+                    var updated = job
+                    updated.watch?.last = value
+                    Schedules.update(updated)
+                    guard let alert else { return }
+                    messages.append(Message(role: "assistant", content: "👀 " + alert))
+                    save()
+                    Task.detached { NovaTools.notifyNow("NOVA alert", String(alert.prefix(180))) }
+                    // A price target that was reached needs no more checks.
+                    if target.below != nil { Schedules.remove(job.id) }
+                }
             }
         }
     }

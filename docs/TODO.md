@@ -55,6 +55,20 @@ Checked end to end with qwen3:4b-instruct: MCP call through the agent (local tes
 Amazon prices, the Chrome fallback when Amazon limits visits, `browse` on a live page, memory save and recall, reminder firing in the app, battery, volume,
 folder listing, file reading, a user skill, coding, app opening, date and time.
 
+### Everyday helpers (6 December 2026)
+- [x] Morning briefing (weather, calendar, reminders, jobs, news, optional Gmail), daily time in Settings
+- [x] Calendar read and add; reminders added to Apple Reminders so they reach the iPhone
+- [x] Price and page watches with alerts; weekday times ("on Friday at 3pm")
+- [x] Clipboard history (memory only) and translate/summarise/fix/explain/reply actions
+- [x] Screen help (⌥⇧Space), PDF/Word/text questions, project mode with test and build detection
+- [x] Downloads clean-up with undo, weekly summary, save-as-skill, resume after quit
+- [x] Faster model for short questions, MCP presets, Services → Ask NOVA, first-run setup, pet moods
+
+Checked end to end: weather, headlines, page watch, PDF and Word answers, clean-up and undo, clipboard translation,
+resume, fast model, save-as-skill, weekly summary, settings and setup screens.
+Not yet checked in the running app: Calendar and Reminders (need permission), screen help, the Services menu,
+price watch alerts, the first-run model download.
+
 Also checked on 6 December: YouTube inside a three-step plan (Believer played in Chrome, then an answer and a timer),
 and the declined-reply retry (qwen2.5:1.5b declined a college-fest diss track; dolphin-phi:2.7b wrote it).
 

@@ -1,25 +1,35 @@
 import Carbon.HIToolbox
 
-/// System-wide shortcut (⌥Space) that opens NOVA from any app. Uses Carbon hot keys, so no extra permission is needed.
+/// System-wide shortcuts (⌥Space opens NOVA, ⌥⇧Space explains the front window). Carbon hot keys need no extra permission.
 final class GlobalHotkey {
-    nonisolated(unsafe) private static var action: (() -> Void)?
-    private var ref: EventHotKeyRef?
-    private var handler: EventHandlerRef?
+    nonisolated(unsafe) private static var actions: [UInt32: () -> Void] = [:]
+    nonisolated(unsafe) private static var handler: EventHandlerRef?
+    private var refs: [EventHotKeyRef] = []
 
-    func register(keyCode: UInt32 = UInt32(kVK_Space), modifiers: UInt32 = UInt32(optionKey), action: @escaping () -> Void) {
-        Self.action = action
-        var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
-            DispatchQueue.main.async { GlobalHotkey.action?() }
-            return noErr
-        }, 1, &spec, nil, &handler)
-        RegisterEventHotKey(keyCode, modifiers, EventHotKeyID(signature: OSType(0x4E4F5641), id: 1),
+    func register(id: UInt32 = 1, keyCode: UInt32 = UInt32(kVK_Space), modifiers: UInt32 = UInt32(optionKey), action: @escaping () -> Void) {
+        Self.actions[id] = action
+        if Self.handler == nil {
+            var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+            InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
+                var hotKey = EventHotKeyID()
+                GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
+                                  nil, MemoryLayout<EventHotKeyID>.size, nil, &hotKey)
+                let id = hotKey.id
+                DispatchQueue.main.async { GlobalHotkey.actions[id]?() }
+                return noErr
+            }, 1, &spec, nil, &Self.handler)
+        }
+        var ref: EventHotKeyRef?
+        RegisterEventHotKey(keyCode, modifiers, EventHotKeyID(signature: OSType(0x4E4F5641), id: id),
                             GetApplicationEventTarget(), 0, &ref)
+        if let ref { refs.append(ref) }
     }
 
     func unregister() {
-        if let ref { UnregisterEventHotKey(ref) }
-        if let handler { RemoveEventHandler(handler) }
-        ref = nil; handler = nil
+        refs.forEach { UnregisterEventHotKey($0) }
+        refs.removeAll()
+        if let handler = Self.handler { RemoveEventHandler(handler) }
+        Self.handler = nil
+        Self.actions.removeAll()
     }
 }

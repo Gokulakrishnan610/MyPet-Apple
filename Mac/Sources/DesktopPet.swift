@@ -11,13 +11,20 @@ struct DesktopPet: View {
     @State private var walking = false
     @State private var hovering = false
     @State private var reactionStarted: Date?
+    @State private var clock = Date()
+    private var isWorried: Bool { assistant.worried.map { clock.timeIntervalSince($0) < 8 } ?? false }
+    private var isSleeping: Bool {
+        !assistant.busy && !assistant.listening && !assistant.transcribing && !automation.running
+            && clock.timeIntervalSince(assistant.lastActive) > 300
+    }
 
     var body: some View {
         VStack(spacing: 2) {
             Pet(style: assistant.petStyle, walking: walking,
                 active: assistant.busy || assistant.listening || assistant.transcribing || automation.running,
                 hovering: hovering, reactionStarted: reactionStarted,
-                voiceWorkStarted: assistant.petVoiceWorkStarted, voiceWorkInProgress: assistant.busy)
+                voiceWorkStarted: assistant.petVoiceWorkStarted, voiceWorkInProgress: assistant.busy,
+                worried: isWorried, sleeping: isSleeping)
                 .frame(width: 106, height: 106)
                 .contentShape(Rectangle())
                 .onHover { hovering = $0 }
@@ -56,6 +63,14 @@ struct DesktopPet: View {
             .overlay { Capsule().strokeBorder(.white.opacity(0.16)) }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onChange(of: assistant.celebrated) { reactionStarted = $0 }
+        .onChange(of: assistant.worried) { _ in clock = .now }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(4))
+                clock = .now
+            }
+        }
         .task(id: reactionStarted) {
             guard reactionStarted != nil else { return }
             do { try await Task.sleep(for: .milliseconds(760)) } catch { return }

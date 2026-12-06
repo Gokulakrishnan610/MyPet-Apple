@@ -17,6 +17,18 @@ struct PlanStep: Codable, Equatable {
         case reminder     // notify the user at a time
         case schedule     // run a request later or on repeat
         case system       // Mac controls: volume, appearance, battery, lock
+        case briefing     // morning briefing: weather, calendar, reminders, news
+        case calendar     // read today's or tomorrow's events
+        case calendarAdd  // add a calendar event
+        case watch        // alert when a price drops or a page changes
+        case weekly       // summary of the last seven days
+        case cleanup      // sort older files in Downloads
+        case undoCleanup  // put the last clean-up back
+        case clipboard    // translate, summarise, fix or explain copied text
+        case screen       // explain what is in the front window
+        case document     // answer from a PDF, Word or text file, or a folder
+        case saveSkill    // keep the last request as a skill
+        case resume       // continue the unfinished request
     }
 
     var skill: Skill
@@ -47,6 +59,18 @@ struct PlanStep: Codable, Equatable {
         case .reminder: return "Reminder \(when ?? ""): \(input.prefix(50))"
         case .schedule: return "Schedule \(when ?? ""): \(input.prefix(50))"
         case .system: return "Mac: \(input)"
+        case .briefing: return "Morning briefing"
+        case .calendar: return "Calendar \(input)"
+        case .calendarAdd: return "Add event: \(input.prefix(50))"
+        case .watch: return "Watch: \(input.prefix(60))"
+        case .weekly: return "Weekly summary"
+        case .cleanup: return "Tidy \(URL(fileURLWithPath: input).lastPathComponent)"
+        case .undoCleanup: return "Undo the last clean-up"
+        case .clipboard: return "Copied text: \(input)"
+        case .screen: return "Read the front window"
+        case .document: return "Read \(URL(fileURLWithPath: store ?? input).lastPathComponent)"
+        case .saveSkill: return "Save as a skill"
+        case .resume: return "Resume the unfinished task"
         }
     }
 
@@ -66,6 +90,16 @@ struct PlanStep: Codable, Equatable {
         case .reminder: return "bell"
         case .schedule: return "calendar.badge.clock"
         case .system: return "gearshape"
+        case .briefing: return "sun.max"
+        case .calendar, .calendarAdd: return "calendar"
+        case .watch: return "eye"
+        case .weekly: return "chart.bar"
+        case .cleanup, .undoCleanup: return "folder"
+        case .clipboard: return "doc.on.clipboard"
+        case .screen: return "macwindow"
+        case .document: return "doc.text.magnifyingglass"
+        case .saveSkill: return "square.and.arrow.down"
+        case .resume: return "arrow.clockwise"
         }
     }
 }
@@ -156,6 +190,9 @@ enum TaskPlanner {
             reminder: notify the user later. input = what to remind, when = "in 10 minutes", "at 18:30", "tomorrow at 9am".
             schedule: run a request later or repeatedly. input = the request, when = "every day at 8:00", "every 2 hours", "in 30 minutes".
             system: Mac controls. input = "volume 40", "mute", "unmute", "dark", "light", "battery" or "lock".
+            briefing: the morning briefing. input = "today".   calendar: read events. input = "today" or "tomorrow".
+            calendarAdd: add an event. input = the title, when = "tomorrow at 3pm".   weekly: weekly summary. input = "7".
+            screen: explain what is in the front window. input = the question.
             PLANNING RULES:
             - Break complex tasks into 3-8 clear steps.
             - For research tasks: search first, read results, then summarize.
@@ -173,7 +210,8 @@ enum TaskPlanner {
             let input = step.input.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !input.isEmpty, input.utf8.count <= 2_000 else { return nil }
             var cleaned = PlanStep(skill: step.skill, input: input, store: step.store, when: step.when)
-            if [.reminder, .schedule].contains(cleaned.skill), cleaned.when.flatMap({ Schedules.parse($0) }) == nil { cleaned.skill = .computer }
+            if [.reminder, .schedule, .calendarAdd].contains(cleaned.skill), cleaned.when.flatMap({ Schedules.parse($0) }) == nil { cleaned.skill = .computer }
+            if [.watch, .cleanup, .undoCleanup, .clipboard, .document, .saveSkill, .resume].contains(cleaned.skill) { cleaned.skill = .computer }
             if cleaned.skill == .shop {
                 cleaned.store = cleaned.store.flatMap { ["amazon.in", "amazon.com", "amazon.co.uk", "flipkart.com", "compare"].contains($0) ? $0 : nil }
                     ?? storeName(request.lowercased()) ?? defaultAmazon
@@ -257,6 +295,53 @@ enum TaskPlanner {
         }
         if lower.range(of: #"^lock\s+(the\s+|my\s+)?(screen|mac)$"#, options: .regularExpression) != nil {
             return PlanStep(skill: .system, input: "lock")
+        }
+
+        // Everyday helpers
+        if lower.range(of: #"^(give me (my|the|a) |show (me )?(my|the) |start (my|the) )?(morning|daily) (briefing|brief|summary)$|^brief me$|^what'?s my day( look like)?\??$|^(good morning|kaalai vanakkam)( nova)?$"#, options: .regularExpression) != nil {
+            return PlanStep(skill: .briefing, input: "today")
+        }
+        if lower.range(of: #"^(what'?s|what is|show|read|check|tell me)?\s*(on )?(my |the )?(calendar|schedule|events|meetings|agenda)( for| on)?( today| tomorrow)?\??$|^(do i have|any) (meetings|events)( today| tomorrow)?\??$"#, options: .regularExpression) != nil,
+           lower.contains("calendar") || lower.contains("meeting") || lower.contains("event") || lower.contains("agenda") || lower.contains("schedule") {
+            return PlanStep(skill: .calendar, input: lower.contains("tomorrow") ? "tomorrow" : "today")
+        }
+        if let m = text.firstMatch(of: #/(?i)^(?:add|create|put|schedule|book)\s+(?:an?\s+)?(?:event|meeting|appointment|call)?\s*(?:called|named|titled|for|:)?\s*[“"']?(.+?)[”"']?\s+((?:on\s+|next\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b.*|tomorrow\b.*|at\s+\d.*|today at\s+\d.*|in\s+\d+\s*(?:minute|min|hour|hr|day)s?)$/#),
+           lower.range(of: #"\b(event|meeting|appointment|calendar|call)\b"#, options: .regularExpression) != nil {
+            let when = String(m.2).replacingOccurrences(of: #"(?i)\s+(?:to|in|on)\s+(?:my\s+)?calendar$"#, with: "", options: .regularExpression)
+            return PlanStep(skill: .calendarAdd, input: String(m.1).replacingOccurrences(of: #"(?i)\s+(?:to|in|on)\s+(?:my\s+)?calendar$"#, with: "", options: .regularExpression), when: when)
+        }
+        if Watchers.parse(text) != nil {
+            return PlanStep(skill: .watch, input: text)
+        }
+        if lower.range(of: #"^(give me |show (me )?)?(my |a |the )?(weekly|week'?s) (summary|report|recap)$|^what did (you|nova|we) do this week\??$|^weekly summary$"#, options: .regularExpression) != nil {
+            return PlanStep(skill: .weekly, input: "7")
+        }
+        if lower.range(of: #"^undo (the |my )?(last )?(clean[- ]?up|tidy|sort)"#, options: .regularExpression) != nil {
+            return PlanStep(skill: .undoCleanup, input: "")
+        }
+        if let m = lower.firstMatch(of: #/^(?:clean[- ]?up|tidy( up)?|organi[sz]e|sort)\s+(?:my\s+|the\s+)?(downloads|desktop|documents)(?:\s+folder)?$/#) {
+            let name = String(m.2)
+            return PlanStep(skill: .cleanup, input: FileManager.default.homeDirectoryForCurrentUser.appending(path: name.prefix(1).uppercased() + name.dropFirst()).path)
+        }
+        if let m = lower.firstMatch(of: #/^(translate|summari[sz]e|fix|explain|reply to|rewrite|improve|proofread|shorten)\s+(?:this|that|it|the clipboard|my clipboard|what i(?:'ve)? copied|the copied (?:text|code))(?:\s+(?:code|text|email))?(?:\s+(?:to|into|in)\s+(\w+))?$/#) {
+            return PlanStep(skill: .clipboard, input: String(m.1) + (m.2.map { " to " + $0 } ?? ""))
+        }
+        if lower.range(of: #"^(what'?s|what is) (on )?(my|the|this) (screen|window)\??$|^(explain|read|help me with) (this|the|my) (screen|window|error)( on (my|the) screen)?$|^what does this error mean\??$|^(look at|check) my screen$"#, options: .regularExpression) != nil {
+            return PlanStep(skill: .screen, input: text)
+        }
+        if let m = text.firstMatch(of: #/(?i)^(?:ask|read|summari[sz]e|search|in|from|using)\s+(?:the\s+)?(?:file|pdf|document|doc|folder)?\s*((?:~|\/)[^\s]+(?:\.[A-Za-z0-9]+)?)\s*[,:]?\s*(.*)$/#) {
+            let question = String(m.2).trimmingCharacters(in: .whitespaces)
+            return PlanStep(skill: .document, input: question.isEmpty ? "Summarise the key points." : question, store: String(m.1))
+        }
+        if let m = lower.firstMatch(of: #/^(?:save|keep|remember)\s+(?:that|this|the last (?:request|task))\s+as\s+a\s+skill(?:\s+(?:called|named)\s+(.+))?$/#) {
+            return PlanStep(skill: .saveSkill, input: m.1.map(String.init) ?? "")
+        }
+        if lower.range(of: #"^(resume|continue|finish)( the| my)?( last| unfinished)?( task| request)?$"#, options: .regularExpression) != nil {
+            return PlanStep(skill: .resume, input: "")
+        }
+        if ProjectMode.folder != nil,
+           lower.range(of: #"^(run|fix|explain|check)\s+(the\s+)?(tests?|build|failing tests?|errors?|lint)\b|\b(in|of) (my|the|this) (project|repo|repository|codebase)\b"#, options: .regularExpression) != nil {
+            return PlanStep(skill: .computer, input: text + "\nWork in the current project folder. Use project_info first, then read_file, shell and edit_file as needed.")
         }
 
         // YouTube, including Tamil-English such as "youtube la believer song podu"
@@ -411,6 +496,9 @@ enum TaskPlanner {
             reminder: notify the user later. input = what to remind, when = "in 10 minutes", "at 18:30", "tomorrow at 9am".
             schedule: run a request later or repeatedly. input = the request, when = "every day at 8:00", "every 2 hours", "in 30 minutes".
             system: Mac controls. input = "volume 40", "mute", "unmute", "dark", "light", "battery" or "lock".
+            briefing: the morning briefing. input = "today".   calendar: read events. input = "today" or "tomorrow".
+            calendarAdd: add an event. input = the title, when = "tomorrow at 3pm".   weekly: weekly summary. input = "7".
+            screen: explain what is in the front window. input = the question.
             Keep the user's order. One step per separate task. Copy names and numbers exactly. Never include passwords or codes.
             Example: "play believer and tell me the price of airpods pro on amazon" →
             {"steps":[{"skill":"youtube","input":"believer"},{"skill":"shop","input":"airpods pro","store":"\(defaultAmazon)"}]}
@@ -423,7 +511,8 @@ enum TaskPlanner {
             let input = step.input.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !input.isEmpty, input.utf8.count <= 2_000 else { return nil }
             var cleaned = PlanStep(skill: step.skill, input: input, store: step.store, when: step.when)
-            if [.reminder, .schedule].contains(cleaned.skill), cleaned.when.flatMap({ Schedules.parse($0) }) == nil { cleaned.skill = .computer }
+            if [.reminder, .schedule, .calendarAdd].contains(cleaned.skill), cleaned.when.flatMap({ Schedules.parse($0) }) == nil { cleaned.skill = .computer }
+            if [.watch, .cleanup, .undoCleanup, .clipboard, .document, .saveSkill, .resume].contains(cleaned.skill) { cleaned.skill = .computer }
             if cleaned.skill == .shop {
                 cleaned.store = cleaned.store.flatMap { ["amazon.in", "amazon.com", "amazon.co.uk", "flipkart.com", "compare"].contains($0) ? $0 : nil }
                     ?? storeName(request.lowercased()) ?? defaultAmazon

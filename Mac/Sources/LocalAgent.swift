@@ -15,7 +15,7 @@ enum LocalAgent {
         "browser_click", "browser_fill", "clipboard_get", "clipboard_set", "wait", "mail_draft", "mail_send",
         "whatsapp_send", "imessage_send", "notify", "confirm", "applescript",
         "shell", "read_file", "write_file", "edit_file", "undo_edit", "list_dir", "find_files", "view_image",
-        "mcp_tools", "mcp",
+        "mcp_tools", "mcp", "calendar", "calendar_add", "weather", "doc_search", "project_info",
         "remember", "recall", "forget", "skill", "schedule", "remind", "schedules", "unschedule",
         "reminder_add", "now", "say", "ask", "system",
     ]
@@ -32,7 +32,7 @@ enum LocalAgent {
     ]
 
     private static var instructions: String {
-        let extras = [UserSkills.catalog, MCPHub.catalog].filter { !$0.isEmpty }
+        let extras = [UserSkills.catalog, MCPHub.catalog, ProjectMode.summary].filter { !$0.isEmpty }
         return baseInstructions + (extras.isEmpty ? "" : "\n" + extras.joined(separator: "\n"))
     }
 
@@ -164,7 +164,7 @@ enum LocalAgent {
             attempts[key, default: 0] += 1
             // Repeated observations can verify a change. Replaying an identical write can duplicate it.
             let limit = reviewTools.contains(tool) || ["applescript", "mail_send", "whatsapp_send", "imessage_send", "shell", "write_file",
-                                                        "edit_file", "undo_edit", "schedule", "remind", "reminder_add", "remember", "ask", "say"].contains(tool) ? 1 : 3
+                                                        "edit_file", "undo_edit", "calendar_add", "schedule", "remind", "reminder_add", "remember", "ask", "say"].contains(tool) ? 1 : 3
             if attempts[key, default: 0] > limit {
                 if replanned.insert(key).inserted {
                     observations.append("Skipped a repeated \(tool) action. Choose a different approach using the existing results, or report the blocker.")

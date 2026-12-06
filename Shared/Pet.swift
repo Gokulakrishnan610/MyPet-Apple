@@ -18,12 +18,14 @@ struct Pet: View {
     var reactionStarted: Date?
     var voiceWorkStarted: Date?
     var voiceWorkInProgress = false
+    var worried = false
+    var sleeping = false
     @State private var workPreview = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var working: Bool { voiceWorkStarted != nil && (voiceWorkInProgress || workPreview) }
 
     var body: some View {
-        let animated = walking || active || hovering || reactionStarted != nil || working
+        let animated = walking || active || hovering || reactionStarted != nil || working || worried || sleeping
         TimelineView(.animation(minimumInterval: 1.0 / 24, paused: reduceMotion || !animated)) { timeline in
             let time = timeline.date.timeIntervalSinceReferenceDate
             let step = walking && !reduceMotion ? sin(time * 23) : 0
@@ -40,8 +42,12 @@ struct Pet: View {
                 ctx.fill(Path(ellipseIn: CGRect(x: 23 + hop * 0.6, y: 111, width: 83 - hop * 1.2, height: 10)),
                          with: .color(.black.opacity(0.24 - hop * 0.008)))
                 ctx.translateBy(x: 0, y: -abs(step) * 4 - glow * 2 - hop - abs(sway) * 1.5)
+                let breathe = sleeping && !reduceMotion ? sin(time * 1.6) : 0
+                ctx.translateBy(x: 0, y: breathe * 1.2)
                 draw(in: ctx, step: step, glow: glow, sway: sway,
-                     happy: hovering || reactionStarted != nil, laptop: laptop, typing: typing)
+                     happy: (hovering || reactionStarted != nil) && !worried, laptop: laptop, typing: typing)
+                if worried && !sleeping { drawWorry(in: ctx, time: reduceMotion ? 0 : time) }
+                if sleeping && !active && !hovering { drawSleep(in: context, size: size, time: reduceMotion ? 0 : time) }
                 if let reaction {
                     drawCelebration(in: context, size: size, progress: reduceMotion ? 0.3 : reaction)
                 }
@@ -151,6 +157,10 @@ struct Pet: View {
         context.fill(oval(31, 68, 14, 8), with: .color(.pink.opacity(0.36)))
         context.fill(oval(83, 68, 14, 8), with: .color(.pink.opacity(0.36)))
         for x in [43.0, 75.0] {
+            if sleeping && !active && !hovering && laptop == 0 {
+                curve([CGPoint(x: x, y: 64), CGPoint(x: x + 5, y: 69), CGPoint(x: x + 10, y: 64)], color: ink, width: 2.7)
+                continue
+            }
             if happy && laptop == 0 {
                 curve([CGPoint(x: x, y: 67), CGPoint(x: x + 5, y: 59), CGPoint(x: x + 10, y: 67)], color: ink, width: 2.7)
                 continue
@@ -162,7 +172,7 @@ struct Pet: View {
             }
         }
         context.fill(oval(61, 69, 6, 4), with: .color(ink))
-        curve([CGPoint(x: 56, y: 77), CGPoint(x: 64, y: happy ? 88 : 84), CGPoint(x: 72, y: 77)], color: ink, width: 2.5)
+        curve([CGPoint(x: 56, y: worried ? 82 : 77), CGPoint(x: 64, y: worried ? 75 : happy ? 88 : 84), CGPoint(x: 72, y: worried ? 82 : 77)], color: ink, width: 2.5)
         if active && laptop == 0 {
             let sparkle = Path { p in
                 p.move(to: CGPoint(x: 110, y: 30))
@@ -207,6 +217,33 @@ struct Pet: View {
                                              width: 8, height: 5.5))
             ctx.fill(paw, with: .color(style.highlight))
             ctx.stroke(paw, with: .color(ink), lineWidth: 0.9)
+        }
+    }
+
+    private func drawWorry(in context: GraphicsContext, time: Double) {
+        let ink = Color(red: 0.16, green: 0.15, blue: 0.26)
+        for (start, end) in [(CGPoint(x: 41, y: 54), CGPoint(x: 53, y: 57)), (CGPoint(x: 87, y: 54), CGPoint(x: 75, y: 57))] {
+            let brow = Path { p in p.move(to: start); p.addLine(to: end) }
+            context.stroke(brow, with: .color(ink), style: StrokeStyle(lineWidth: 2.4, lineCap: .round))
+        }
+        let drip = (sin(time * 3) + 1) * 1.5
+        let drop = Path { p in
+            p.move(to: CGPoint(x: 101, y: 40 + drip))
+            p.addQuadCurve(to: CGPoint(x: 101, y: 54 + drip), control: CGPoint(x: 93, y: 52 + drip))
+            p.addQuadCurve(to: CGPoint(x: 101, y: 40 + drip), control: CGPoint(x: 109, y: 52 + drip))
+        }
+        context.fill(drop, with: .color(Color(red: 0.55, green: 0.8, blue: 1).opacity(0.9)))
+        context.stroke(drop, with: .color(ink), lineWidth: 1)
+    }
+
+    private func drawSleep(in context: GraphicsContext, size: CGSize, time: Double) {
+        var ctx = context
+        ctx.scaleBy(x: size.width / 128, y: size.height / 128)
+        for index in 0..<3 {
+            let phase = (time * 0.35 + Double(index) / 3).truncatingRemainder(dividingBy: 1)
+            let text = Text("z").font(.system(size: 9 + Double(index) * 3, weight: .bold, design: .rounded))
+                .foregroundColor(style.highlight.opacity(1 - phase))
+            ctx.draw(text, at: CGPoint(x: 100 + Double(index) * 7 + phase * 6, y: 34 - Double(index) * 8 - phase * 10))
         }
     }
 

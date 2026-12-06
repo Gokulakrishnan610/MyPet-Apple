@@ -50,6 +50,38 @@ enum PlannerChecks {
         expect("what time is it and what's today's date?", [(.system, "now")])
         expect("what is the time in London?", [(.chat, nil)])
 
+        expect("morning briefing", [(.briefing, nil)])
+        expect("good morning", [(.briefing, nil)])
+        expect("what's on my calendar today?", [(.calendar, "today")])
+        expect("do i have meetings tomorrow?", [(.calendar, "tomorrow")])
+        expect("add a meeting called design review tomorrow at 3pm", [(.calendarAdd, "design review")])
+        expect("tell me when the price of iphone 16 drops below 60000", [(.watch, nil)])
+        expect("tell me when example.com changes", [(.watch, nil)])
+        expect("open youtube.com", [(.openURL, nil)])
+        expect("weekly summary", [(.weekly, nil)])
+        expect("clean up my downloads", [(.cleanup, nil)])
+        expect("undo the clean-up", [(.undoCleanup, nil)])
+        expect("translate this to tamil", [(.clipboard, "translate to tamil")])
+        expect("fix this code", [(.clipboard, "fix")])
+        expect("summarise what i copied", [(.clipboard, "summarise")])
+        expect("what's on my screen?", [(.screen, nil)])
+        expect("explain this error", [(.screen, nil)])
+        expect("summarise ~/Documents/report.pdf", [(.document, nil)])
+        expect("save that as a skill called price-check", [(.saveSkill, "price-check")])
+        expect("resume", [(.resume, nil)])
+
+        let watch = Watchers.parse("tell me when airpods pro on flipkart drops below 20k")
+        let watchOK = watch?.0.product?.lowercased() == "airpods pro" && watch?.0.store == "flipkart.com" && watch?.0.below == 20_000
+        if !watchOK { failures += 1 }
+        print(watchOK ? "ok  " : "FAIL", "price watch →", watch.map { "\($0.0.product ?? "") @\($0.0.store ?? "") < \($0.0.below ?? 0) \($0.1)" } ?? "nil")
+        let weekday = Schedules.parse("on friday at 10:30", now: Date(timeIntervalSince1970: 1_800_000_000))
+        let weekdayOK = weekday.map { Calendar.current.component(.weekday, from: $0.0) == 6 && Calendar.current.component(.minute, from: $0.0) == 30 } ?? false
+        if !weekdayOK { failures += 1 }
+        print(weekdayOK ? "ok  " : "FAIL", "weekday times →", weekday.map { "\($0.0)" } ?? "nil")
+        let sorted = FolderCleanup.category(URL(fileURLWithPath: "/x/a.PDF")) == "Documents" && FolderCleanup.category(URL(fileURLWithPath: "/x/b.dmg")) == "Installers"
+        if !sorted { failures += 1 }
+        print(sorted ? "ok  " : "FAIL", "clean-up categories")
+
         func when(_ text: String, repeats: Bool, line: Int = #line) {
             let base = Date(timeIntervalSince1970: 1_800_000_000)
             let parsed = Schedules.parse(text, now: base)
