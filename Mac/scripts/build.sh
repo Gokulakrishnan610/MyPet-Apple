@@ -19,4 +19,7 @@ mkdir -p "$app/Resources/Browser"
 cp Browser/worker.cjs "$app/Resources/Browser/"
 /usr/bin/ditto build/browser-runtime/node_modules/playwright-core "$app/Resources/Browser/node_modules/playwright-core"
 swiftc -module-cache-path "$PWD/build/module-cache" -Xlinker -weak_framework -Xlinker FoundationModels -O -swift-version 5 -target "$(uname -m)-apple-macos13.0" Sources/*.swift ../Shared/*.swift -o "$app/MacOS/NOVA"
-codesign --force --sign - build/NOVA.app
+# A real signing identity keeps NOVA's identity stable across builds, so macOS keeps its permissions.
+# Falls back to ad-hoc signing, where Screen Recording and Accessibility must be re-allowed after each build.
+identity="${NOVA_SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/Apple Development|Developer ID Application/ {print $2; exit}')}"
+codesign --force --sign "${identity:--}" build/NOVA.app

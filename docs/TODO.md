@@ -69,6 +69,12 @@ resume, fast model, save-as-skill, weekly summary, settings and setup screens.
 Not yet checked in the running app: Calendar and Reminders (need permission), screen help, the Services menu,
 price watch alerts, the first-run model download.
 
+### Permissions and README (6 December 2026)
+- [x] Builds signed with the Apple Development certificate when present, so permissions survive rebuilds
+- [x] Screen Recording row: Allow, Open Settings, Restart NOVA, Reset NOVA's entry; Accessibility rechecks live
+- [x] Installed to /Applications as version 0.2.0
+- [x] Expanded README with system design, agent engine, tools, models, security, flows and file reference
+
 Also checked on 6 December: YouTube inside a three-step plan (Believer played in Chrome, then an answer and a timer),
 and the declined-reply retry (qwen2.5:1.5b declined a college-fest diss track; dolphin-phi:2.7b wrote it).
 

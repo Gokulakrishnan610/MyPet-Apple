@@ -264,10 +264,15 @@ struct FirstRunView: View {
                 .font(.callout).fixedSize(horizontal: false, vertical: true)
             row("Accessibility · clicks and typing", granted: accessibility) {
                 _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
+                Permissions.open(.accessibility)
             }
-            row("Screen Recording · reading the screen", granted: screen) { _ = CGRequestScreenCaptureAccess() }
-            row("Calendar · briefing and events", granted: calendar) { Task { calendar = await CalendarStore.access(.event) } }
-            row("Reminders · iPhone sync", granted: reminders) { Task { reminders = await CalendarStore.access(.reminder) } }
+            ScreenPermissionRow()
+            row("Calendar · briefing and events", granted: calendar) {
+                Task { calendar = await CalendarStore.access(.event); if !calendar { Permissions.open(.calendars) } }
+            }
+            row("Reminders · iPhone sync", granted: reminders) {
+                Task { reminders = await CalendarStore.access(.reminder); if !reminders { Permissions.open(.reminders) } }
+            }
             Button("Check again") {
                 accessibility = AXIsProcessTrusted()
                 screen = CGPreflightScreenCaptureAccess()
@@ -279,6 +284,11 @@ struct FirstRunView: View {
             if #available(macOS 14.0, *) {
                 calendar = EKEventStore.authorizationStatus(for: .event) == .fullAccess
                 reminders = EKEventStore.authorizationStatus(for: .reminder) == .fullAccess
+            }
+            // Accessibility changes apply at once, so keep the row current while this page is open.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                accessibility = AXIsProcessTrusted()
             }
         }
     }
@@ -306,6 +316,72 @@ struct FirstRunView: View {
             if !testResult.isEmpty { Text(testResult).font(.callout).fixedSize(horizontal: false, vertical: true) }
             Text("Things to try next: “morning briefing”, “remind me to stretch in 30 minutes”, “what's on my calendar”, copy text and say “summarise this”, or press ⌥⇧Space on an error.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// Opens the right Privacy pane, restarts NOVA, and clears a stale Screen Recording entry.
+enum Permissions {
+    enum Pane: String {
+        case screen = "Privacy_ScreenCapture", accessibility = "Privacy_Accessibility", calendars = "Privacy_Calendars"
+        case reminders = "Privacy_Reminders", microphone = "Privacy_Microphone", automation = "Privacy_Automation"
+    }
+
+    static func open(_ pane: Pane) {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane.rawValue)") { NSWorkspace.shared.open(url) }
+    }
+
+    /// macOS reports a new Screen Recording grant only to a freshly started app.
+    @MainActor
+    static func relaunch() {
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/bin/sh")
+        task.arguments = ["-c", "sleep 1; /usr/bin/open \"$0\"", Bundle.main.bundlePath]
+        try? task.run()
+        NSApp.terminate(nil)
+    }
+
+    /// Removes NOVA's own Screen Recording entry (often left over from an older build), then asks again.
+    static func resetScreenRecording() {
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+        task.arguments = ["reset", "ScreenCapture", Bundle.main.bundleIdentifier ?? "local.nova.pet"]
+        try? task.run()
+        task.waitUntilExit()
+        _ = CGRequestScreenCaptureAccess()
+        open(.screen)
+    }
+}
+
+/// The Screen Recording row: Allow, then a Restart button, plus a reset for entries that no longer apply.
+struct ScreenPermissionRow: View {
+    @State private var granted = CGPreflightScreenCaptureAccess()
+    @State private var asked = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Image(systemName: granted ? "checkmark.circle.fill" : "exclamationmark.circle").foregroundStyle(granted ? .green : .orange)
+                Text("Screen Recording · reading the screen").font(.callout)
+                Spacer()
+                if !granted {
+                    Button(asked ? "Open Settings" : "Allow") {
+                        if !asked { _ = CGRequestScreenCaptureAccess() }
+                        Permissions.open(.screen)
+                        asked = true
+                    }
+                    .controlSize(.small)
+                }
+            }
+            if !granted && asked {
+                Text("Turn NOVA on in the list, then restart NOVA so macOS applies it. If NOVA is already on but this still shows, reset it.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Button("Restart NOVA") { Permissions.relaunch() }
+                    Button("Reset NOVA's entry") { Permissions.resetScreenRecording() }
+                }
+                .controlSize(.small)
+            }
         }
     }
 }

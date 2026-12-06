@@ -586,8 +586,9 @@ struct SettingsView: View {
             Text("Permissions").font(.headline)
             permission("Accessibility · clicks, typing, scrolling", granted: accessibility) {
                 _ = AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary)
+                Permissions.open(.accessibility)
             }
-            permission("Screen Recording · screenshots and text reading", granted: screen) { _ = CGRequestScreenCaptureAccess() }
+            ScreenPermissionRow()
             HStack {
                 Button("Re-check setup") { checkAgentSetup() }
                 Button("Connect Chrome") { checkChrome(requestAccess: true) }
