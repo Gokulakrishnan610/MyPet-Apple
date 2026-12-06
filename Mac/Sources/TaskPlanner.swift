@@ -125,6 +125,34 @@ enum TaskPlanner {
     /// Splits a request into ordered steps. Rules handle common requests instantly; the local model plans the rest.
     /// In extended mode, the model gets richer instructions and can produce sub-steps.
     static func plan(_ request: String, model: String?) async -> [PlanStep] {
+        withContext(await basePlan(request, model: model))
+    }
+
+    /// A search right after opening a site searches that site: "open youtube.com and search for lofi music".
+    static func withContext(_ steps: [PlanStep]) -> [PlanStep] {
+        var out = steps
+        for i in out.indices.dropFirst() where out[i].skill == .google {
+            guard out[i - 1].skill == .openURL, let opened = URL(string: out[i - 1].input)?.host?.lowercased() else { continue }
+            let host = opened.hasPrefix("www.") ? String(opened.dropFirst(4)) : opened
+            let query = out[i].input
+            if host == "youtube.com" || host == "m.youtube.com" {
+                var parts = URLComponents(string: "https://www.youtube.com/results")!
+                parts.queryItems = [URLQueryItem(name: "search_query", value: query)]
+                if let url = parts.url?.absoluteString {
+                    out[i - 1] = PlanStep(skill: .openURL, input: url)
+                    out.remove(at: i)
+                    return withContext(out)
+                }
+            } else if let store = storeName(host) {
+                out[i] = PlanStep(skill: .shop, input: query, store: store)
+            } else {
+                out[i].input = query + " site:" + host
+            }
+        }
+        return out
+    }
+
+    private static func basePlan(_ request: String, model: String?) async -> [PlanStep] {
         let text = Credentials.redact(request).trimmingCharacters(in: .whitespacesAndNewlines)
         let mode = detectMode(text)
         let parts = split(text)
@@ -136,7 +164,11 @@ enum TaskPlanner {
         // Quick mode: rules cover it → done. Otherwise single fallback, no model call needed for simple tasks.
         if mode == .quick {
             if !ruled.contains(where: { $0 == nil }) { return ruled.compactMap { $0 } }
-            if parts.count == 1 { return [ruled[0] ?? fallback(parts[0])] }
+            // Keep every part the rules understood; only the unknown parts go to the agent or chat.
+            // (A small model re-planning the whole request made up steps such as "openChrome".)
+            if ruled.contains(where: { $0 != nil }) || parts.count == 1 {
+                return parts.enumerated().map { index, part in ruled[index] ?? fallback(part) }
+            }
         }
 
         // If rules cover everything, use them even in extended mode.
@@ -217,8 +249,21 @@ enum TaskPlanner {
                     ?? storeName(request.lowercased()) ?? defaultAmazon
             }
             if cleaned.skill == .openURL, URL(string: cleaned.input)?.scheme?.hasPrefix("http") != true { cleaned.skill = .computer }
-            return cleaned
+            return refine(cleaned)
         }
+    }
+
+    /// Tidies a step a model wrote: "openYoutube" becomes "open Youtube", and when the rules know a more exact
+    /// skill for the input (a site, an app, YouTube, a price), that skill is used instead.
+    static func refine(_ step: PlanStep) -> PlanStep {
+        var step = step
+        if !step.input.contains(" "), step.input.range(of: #"^[a-z]+[A-Z][A-Za-z0-9]*$"#, options: .regularExpression) != nil {
+            step.input = step.input.replacingOccurrences(of: #"([a-z])([A-Z])"#, with: "$1 $2", options: .regularExpression)
+        }
+        guard [.computer, .chat, .openApp].contains(step.skill) else { return step }
+        let phrased = step.skill == .openApp && !step.input.lowercased().hasPrefix("open") ? "open " + step.input : step.input
+        if let better = classify(phrased), ![.computer, .chat].contains(better.skill) { return better }
+        return step
     }
 
     // MARK: Splitting
@@ -246,7 +291,9 @@ enum TaskPlanner {
     static func classify(_ raw: String) -> PlanStep? {
         var text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         for lead in [#"(?i)^(?:then|and|also|next|after that),?\s+"#, #"(?i)^(?:hey |hi |ok )?rova,?\s*"#,
-                     #"(?i)^(?:please|can you|could you|would you|kindly)\s+"#] {
+                     #"(?i)^(?:please|can you|could you|would you|kindly)\s+"#,
+                     // Speech often adds a filler before the command: "a open chrome", "um, play believer".
+                     #"(?i)^(?:a|uh|um|umm|ah|er|so|okay|ok|now),?\s+(?=(?:\#(verbs))\b)"#] {
             text = text.replacingOccurrences(of: lead, with: "", options: .regularExpression)
         }
         text = text.replacingOccurrences(of: #"(?i)\s*(?:please|for me)\s*[.!?]*$"#, with: "", options: .regularExpression)
@@ -374,7 +421,9 @@ enum TaskPlanner {
             return PlanStep(skill: .openURL, input: String(url.0))
         }
         if let match = text.firstMatch(of: #/(?i)^(?:open|launch|start|go to|visit)\s+(?:the\s+)?(.+?)(?:\s+(?:app|application|website|site))?$/#) {
-            let target = String(match.1).trimmingCharacters(in: .whitespaces)
+            // "open youtube in the chrome": the site opens in Chrome anyway.
+            let target = String(match.1).replacingOccurrences(of: #"(?i)\s+(?:in|on|using|with)\s+(?:the\s+|a\s+|my\s+)?(?:google\s+)?(?:chrome|safari|browser|web browser)$"#, with: "", options: .regularExpression)
+                .trimmingCharacters(in: .whitespaces)
             if let site = knownSite(target) { return PlanStep(skill: .openURL, input: site) }
             if target.range(of: #"^[a-z0-9-]+(\.[a-z0-9-]+)+(/\S*)?$"#, options: [.regularExpression, .caseInsensitive]) != nil {
                 return PlanStep(skill: .openURL, input: "https://" + target)
@@ -397,6 +446,12 @@ enum TaskPlanner {
         if lower.range(of: #"^(look up|research|find out|find information|check online)\b|\b(latest|news|today'?s?|this week|right now|current(ly)?|online|on the (web|internet))\b"#, options: .regularExpression) != nil {
             let query = text.replacingOccurrences(of: #"(?i)^(look up|research|find out(?: about)?|find information (?:about|on)|check online(?: for)?)\s+"#, with: "", options: .regularExpression)
             return PlanStep(skill: .webAnswer, input: query)
+        }
+
+        // Files and folders: only the agent can really look, so a chat answer would be made up.
+        if text.range(of: #"(?:^|\s)(?:~/|/Users/|/Applications|/Volumes/)"#, options: .regularExpression) != nil
+            || lower.range(of: #"^(list|show|find|count|which|what)\b.*\b(files?|folders?|directory|directories|downloads folder|desktop)\b"#, options: .regularExpression) != nil {
+            return PlanStep(skill: .computer, input: text)
         }
 
         // Things done on the Mac itself
@@ -518,7 +573,7 @@ enum TaskPlanner {
                     ?? storeName(request.lowercased()) ?? defaultAmazon
             }
             if cleaned.skill == .openURL, URL(string: cleaned.input)?.scheme?.hasPrefix("http") != true { cleaned.skill = .computer }
-            return cleaned
+            return refine(cleaned)
         }
     }
 }

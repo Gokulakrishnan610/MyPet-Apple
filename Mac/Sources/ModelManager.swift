@@ -89,6 +89,8 @@ final class ModelManager: ObservableObject {
 
     // MARK: Models downloaded with the Ollama app
 
+    private var autoImported = false
+
     private static var ollamaAppStore: URL {
         FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".ollama/models")
     }
@@ -228,6 +230,14 @@ final class ModelManager: ObservableObject {
             facts = described
             notice = ""
             rebuild()
+            // Models downloaded earlier with the Ollama app (or by NOVA, which used that folder) are added
+            // automatically. They are APFS clones, so this takes no extra space.
+            if !autoImported, !ollamaAppModels.isEmpty {
+                autoImported = true
+                refreshing = false
+                _ = await importOllamaAppModels()
+                return
+            }
             for item in catalog + ModelSuggestion.all.map({ ($0.name, "") }) where found[item.name] == nil && registrySizes[item.name] == nil {
                 if let size = await librarySize(item.name) { registrySizes[item.name] = size }
             }

@@ -24,6 +24,39 @@ enum PlannerChecks {
         expect("compare the price of iphone 16 128gb", [(.shop, "iphone 16 128gb")])
         expect("amazon la boat airdopes 141 rate sollu", [(.shop, "boat airdopes 141")])
         expect("youtube la believer song podu", [(.youtube, "believer")])
+        // Spoken requests: a filler word first, and "in the chrome" at the end.
+        expect("a open chrome and open youtube in the chrome.", [(.openApp, "chrome"), (.openURL, "https://www.youtube.com")])
+        expect("um, play believer on youtube", [(.youtube, "believer")])
+        expect("open github.com in safari", [(.openURL, "https://github.com")])
+        expect("open chrome and play believer on youtube", [(.openApp, "chrome"), (.youtube, "believer")])
+        expect("open notes and then open calculator", [(.openApp, "notes"), (.openApp, "calculator")])
+        expect("open vs code", [(.openApp, "vs code")])
+        expect("list the files in ~/Downloads/MyPet/scripts", [(.computer, nil)])
+        expect("show me the files on my desktop", [(.computer, nil)])
+        let searched = TaskPlanner.withContext([PlanStep(skill: .openURL, input: "https://youtube.com"), PlanStep(skill: .google, input: "lofi music")])
+        let siteOK = searched.count == 1 && searched[0].input == "https://www.youtube.com/results?search_query=lofi%20music"
+        if !siteOK { failures += 1 }
+        print(siteOK ? "ok  " : "FAIL", "search after opening YouTube →", searched.map(\.input))
+        // Spoken app names find the installed app.
+        for (spoken, app) in [("chrome", "Google Chrome"), ("openChrome", "Google Chrome"), ("Chrome", "Google Chrome"), ("notes", "Notes"),
+                              ("the calculator app", "Calculator"), ("system settings", "System Settings"), ("finder", "Finder")] {
+            let found = AppFinder.find(spoken)?.deletingPathExtension().lastPathComponent
+            let ok = found == app
+            if !ok { failures += 1 }
+            print(ok ? "ok  " : "FAIL", "app “\(spoken)” →", found ?? "nil")
+        }
+        for (step, want) in [(PlanStep(skill: .computer, input: "openYoutube"), "openURL(https://www.youtube.com)"),
+                             (PlanStep(skill: .openApp, input: "openChrome"), "openApp(Chrome)"),
+                             (PlanStep(skill: .openApp, input: "youtube"), "openURL(https://www.youtube.com)"),
+                             (PlanStep(skill: .computer, input: "rename the files in Downloads"), "computer(rename the files in Downloads)")] {
+            let got = TaskPlanner.refine(step)
+            let text = "\(got.skill.rawValue)(\(got.input))"
+            if text != want { failures += 1 }
+            print(text == want ? "ok  " : "FAIL", "model step \(step.input) →", text)
+        }
+        let missing = AppFinder.find("definitely not an app") == nil
+        if !missing { failures += 1 }
+        print(missing ? "ok  " : "FAIL", "unknown app names are refused")
         expect("play believer, then open notes. next search tamil calendar", [(.youtube, "believer"), (.openApp, "notes"), (.google, "tamil calendar")])
         expect("open notes and create a note called groceries", [(.openApp, "notes"), (.computer, nil)])
         expect("open youtube", [(.openURL, "https://www.youtube.com")])

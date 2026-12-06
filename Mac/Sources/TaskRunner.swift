@@ -480,7 +480,11 @@ enum Shopping {
                 if message.hasPrefix("STORE_BUSY") {
                     // The store refused the background check. Show the real page in the user's own Chrome instead.
                     if let url = searchURL(product, host: host) { try? await TaskRunner.openInChrome(url) }
-                    failures.append("\(host) limited Rova’s background check, so I opened its results in Chrome for you.")
+                    if host.hasPrefix("amazon."), let results = await readAmazonInChrome(host: host), !results.isEmpty {
+                        sections.append(format(results, host: host, product: product) + "\n(Read from the results page open in your Chrome.)")
+                    } else {
+                        failures.append("\(host) limited Rova’s background check, so I opened its results in Chrome for you.")
+                    }
                 } else {
                     failures.append("\(host): \(message)")
                 }
@@ -492,6 +496,35 @@ enum Shopping {
             throw RovaError(failures.joined(separator: " "))
         }
         return (sections + failures).joined(separator: "\n\n") + "\n\nPrices change often. Open a link to confirm before buying."
+    }
+
+    /// When Amazon refuses the background browser, the results page opened in the user's own Chrome usually loads.
+    /// Prices are read from that tab (only if Chrome allows Rova to run JavaScript there); nothing is clicked.
+    private static func readAmazonInChrome(host: String) async -> [PlaywrightBrowser.Result]? {
+        let script = """
+            (() => {
+              if (!/amazon\\./.test(location.host) || !location.pathname.startsWith('/s')) return '';
+              const out = [];
+              for (const card of document.querySelectorAll('[data-component-type="s-search-result"]')) {
+                const asin = card.getAttribute('data-asin');
+                const recipe = card.querySelector('[data-cy="title-recipe"]')?.innerText || '';
+                if (/Sponsored/i.test(recipe) || card.querySelector('.puis-sponsored-label-text')) continue;
+                const heads = [...card.querySelectorAll('h2')].map(h => h.innerText.trim()).filter(Boolean);
+                const title = (heads.length ? heads.join(' ') : recipe).split('\\n').map(s => s.trim()).filter(Boolean).join(' ');
+                const price = card.querySelector('.a-price:not(.a-text-price) .a-offscreen')?.textContent?.trim();
+                const rating = card.querySelector('.a-icon-alt')?.textContent?.match(/[0-9.]+/)?.[0];
+                if (asin && title && price) out.push({ title: title.slice(0, 160), price, rating, store: location.host.replace('www.', ''), url: 'https://' + location.host + '/dp/' + asin });
+                if (out.length >= 8) break;
+              }
+              return out.length ? JSON.stringify(out) : '';
+            })()
+            """
+        for _ in 0..<10 {
+            try? await Task.sleep(for: .milliseconds(800))
+            guard let text = try? await Task.detached(operation: { try RovaTools.runInChrome(script) }).value else { return nil }
+            if !text.isEmpty, let rows = try? JSONDecoder().decode([PlaywrightBrowser.Result].self, from: Data(text.utf8)) { return rows }
+        }
+        return nil
     }
 
     private static func format(_ results: [PlaywrightBrowser.Result], host: String, product: String) -> String {

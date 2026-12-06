@@ -223,10 +223,13 @@ enum RovaTools {
                 && ($0[kCGWindowLayer as String] as? Int) == 0 }?[kCGWindowName as String] as? String
             return ["app": app?.localizedName ?? "", "window": title ?? "(unavailable without Screen Recording access)"]
         case "open_app":
-            let app = try a.text(0, "app name")
-            try shell("/usr/bin/open", ["-a", app])
+            let asked = try a.text(0, "app name")
+            guard let app = AppFinder.find(asked) else {
+                throw ToolInput.Failure("No app called “\(asked)” is installed on this Mac.")
+            }
+            try shell("/usr/bin/open", [app.path])
             Thread.sleep(forTimeInterval: 1.0)
-            return ["opened": app]
+            return ["opened": app.deletingPathExtension().lastPathComponent]
         case "open_url":
             let url = try validURL(try a.text(0, "url"))
             try open(url, browser: a.flags["browser"])
@@ -599,6 +602,10 @@ enum RovaTools {
         }
     }
 
+    /// Runs JavaScript in the active Chrome tab (needs Automation access and Chrome's
+    /// View → Developer → Allow JavaScript from Apple Events).
+    static func runInChrome(_ code: String) throws -> String { try browserJS(code, browser: "Chrome") }
+
     private static func browserJS(_ code: String, browser: String?) throws -> String {
         let result: String
         do {
@@ -631,5 +638,50 @@ enum RovaTools {
             """
         guard let answer = try? shell("/usr/bin/osascript", ["-e", source, "--", question], timeout: 130) else { return false }
         return answer == "Allow|false"
+    }
+}
+
+/// Finds an installed app from the name people say: "chrome" is Google Chrome, "vs code" is Visual Studio Code,
+/// and a planner's "openChrome" still finds Chrome.
+enum AppFinder {
+    private static let aliases: [String: String] = [
+        "chrome": "Google Chrome", "google chrome": "Google Chrome", "vscode": "Visual Studio Code", "vs code": "Visual Studio Code",
+        "code": "Visual Studio Code", "visual studio": "Visual Studio Code", "settings": "System Settings",
+        "system preferences": "System Settings", "preferences": "System Settings", "word": "Microsoft Word",
+        "excel": "Microsoft Excel", "powerpoint": "Microsoft PowerPoint", "outlook": "Microsoft Outlook",
+        "teams": "Microsoft Teams", "app store": "App Store", "appstore": "App Store", "facetime": "FaceTime",
+        "whatsapp": "WhatsApp", "imessage": "Messages", "itunes": "Music", "apple music": "Music", "iterm": "iTerm",
+        "calculator app": "Calculator", "files": "Finder", "browser": "Safari",
+    ]
+
+    static func find(_ spoken: String) -> URL? {
+        var name = spoken.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: ".\"'“”")))
+        // "openChrome", "launch Notes", "the Notes app"
+        name = name.replacingOccurrences(of: #"^(?:open|launch|start)(?=[A-Z])"#, with: "", options: .regularExpression)
+        name = name.replacingOccurrences(of: #"(?i)^(?:open|launch|start|the)\s+|\s+(?:app|application)$"#, with: "", options: .regularExpression)
+        let key = name.lowercased()
+        guard !key.isEmpty else { return nil }
+        let wanted = aliases[key] ?? name
+        let apps = installed()
+        if let exact = apps.first(where: { $0.deletingPathExtension().lastPathComponent.caseInsensitiveCompare(wanted) == .orderedSame }) {
+            return exact
+        }
+        let lower = wanted.lowercased()
+        let words = apps.filter { app in
+            app.deletingPathExtension().lastPathComponent.lowercased().split(separator: " ").contains { $0 == Substring(lower) }
+        }
+        if let best = words.min(by: { $0.lastPathComponent.count < $1.lastPathComponent.count }) { return best }
+        return apps.filter { $0.deletingPathExtension().lastPathComponent.lowercased().hasPrefix(lower) }
+            .min(by: { $0.lastPathComponent.count < $1.lastPathComponent.count })
+    }
+
+    static func installed() -> [URL] {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        let folders = ["/Applications", "/Applications/Utilities", "/System/Applications", "/System/Applications/Utilities",
+                       "/System/Library/CoreServices", home.appendingPathComponent("Applications").path]
+        return folders.flatMap { folder in
+            ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? [])
+                .filter { $0.hasSuffix(".app") }.map { URL(fileURLWithPath: folder).appendingPathComponent($0) }
+        }
     }
 }
