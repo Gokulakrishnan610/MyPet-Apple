@@ -327,6 +327,25 @@ enum Permissions {
         case reminders = "Privacy_Reminders", microphone = "Privacy_Microphone", automation = "Privacy_Automation"
     }
 
+    /// The system flag is cached for the life of the process, so also test what the permission actually allows:
+    /// other apps' window titles are visible only when Screen Recording is really granted.
+    static var screenGranted: Bool {
+        if CGPreflightScreenCaptureAccess() { return true }
+        let own = ProcessInfo.processInfo.processIdentifier
+        let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        return windows.contains { ($0[kCGWindowOwnerPID as String] as? Int32) != own
+            && ($0[kCGWindowLayer as String] as? Int) == 0
+            && !(($0[kCGWindowName as String] as? String) ?? "").isEmpty }
+    }
+
+    /// Written at launch so the state can be checked from outside: defaults read local.nova.pet screenDiagnosis
+    static func recordDiagnosis() {
+        let titles = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []
+        let named = titles.filter { !(($0[kCGWindowName as String] as? String) ?? "").isEmpty }.count
+        UserDefaults.standard.set("preflight=\(CGPreflightScreenCaptureAccess()) namedWindows=\(named)/\(titles.count) path=\(Bundle.main.bundlePath) at=\(Date())",
+                                  forKey: "screenDiagnosis")
+    }
+
     static func open(_ pane: Pane) {
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(pane.rawValue)") { NSWorkspace.shared.open(url) }
     }
@@ -355,7 +374,7 @@ enum Permissions {
 
 /// The Screen Recording row: Allow, then a Restart button, plus a reset for entries that no longer apply.
 struct ScreenPermissionRow: View {
-    @State private var granted = CGPreflightScreenCaptureAccess()
+    @State private var granted = Permissions.screenGranted
     @State private var asked = false
 
     var body: some View {
@@ -375,6 +394,7 @@ struct ScreenPermissionRow: View {
             }
             if !granted && asked {
                 Text("Turn NOVA on in the list, then restart NOVA so macOS applies it. If NOVA is already on but this still shows, reset it.")
+                    .onAppear { granted = Permissions.screenGranted }
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 HStack {
                     Button("Restart NOVA") { Permissions.relaunch() }

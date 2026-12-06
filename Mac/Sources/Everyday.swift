@@ -454,7 +454,7 @@ final class ClipboardHistory: ObservableObject {
 enum ScreenReader {
     /// Text of the front window that is not NOVA's own, read on this Mac with Vision.
     static func frontWindowText() throws -> (app: String, text: String) {
-        guard CGPreflightScreenCaptureAccess() else {
+        guard Permissions.screenGranted else {
             throw NovaError("Allow Screen Recording for NOVA in System Settings → Privacy & Security, then try again.")
         }
         let own = ProcessInfo.processInfo.processIdentifier

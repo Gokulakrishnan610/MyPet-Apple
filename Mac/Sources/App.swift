@@ -68,6 +68,7 @@ final class NovaApp: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hotkey.register { [weak self] in self?.openChat() }
         hotkey.register(id: 2, modifiers: UInt32(optionKey | shiftKey)) { [weak self] in self?.explainScreen() }
         NSApp.servicesProvider = self
+        Permissions.recordDiagnosis()
         NSUpdateDynamicServices()
         if assistant.petVisible { setPetVisible(true) }
     }
